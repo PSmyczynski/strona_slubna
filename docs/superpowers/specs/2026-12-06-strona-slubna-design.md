@@ -1,6 +1,6 @@
 # Strona ślubna Natalii Paluch i Piotra Smyczyńskiego — projekt
 
-Data: 2026-12-06 · Status: do akceptacji
+Data: 2026-12-06 · Status: zaakceptowany
 
 ## 1. Po co to jest
 
@@ -21,7 +21,7 @@ Odbiorcy: goście weselni w każdym wieku — głównie na telefonach, z linku p
 
 - Panel administracyjny na stronie (zastępuje go arkusz Google).
 - Rezerwacja konkretnych pokoi przez gości — goście zgłaszają chęć, parę przydziela pokoje sama.
-- Płatności, lista prezentów, galeria zdjęć z wesela, czat — nie w tej wersji.
+- Płatności, lista prezentów z rezerwacją, czat — nie w tej wersji.
 - Logowanie gości hasłem.
 
 ## 4. Anty-cele (porażka, nawet jeśli „działa”)
@@ -77,7 +77,9 @@ Przy ponownym wejściu z tego samego urządzenia — opcja „pomiń” / skróc
 5. Autobus: trasa dom → kościół → sala → powrót; przystanki, gdy będą znane.
 6. Nocleg: opis pokoi w sali, gdy będzie znany.
 7. RSVP (z terminem odpowiedzi).
-8. Kontakt do pary.
+8. Prezenty — sama informacja tekstowa (np. „zamiast kwiatów…”, „zbieramy na…”), bez mechanizmu rezerwacji. Treść z pliku konfiguracyjnego.
+9. Galeria zdjęć (tylko z linku osobistego lub QR ze stołu — patrz 7.7).
+10. Kontakt do pary.
 
 Treści wszystkich sekcji pochodzą z pliku konfiguracyjnego w repo (np. JSON) — decyzja Claude'a, zaakceptowana przez parę: szybsze ładowanie i strona działa, nawet gdy Apps Script nie odpowiada; edycja pliku to uzupełnianie treści, nie zmiana kodu. Sekcja bez treści się nie wyświetla. Sekcje Autobus/Nocleg na stronie ogólnej pokazują informacje ogólne; na stronie osobistej tylko, gdy dane zaproszenie ma daną opcję.
 
@@ -105,6 +107,18 @@ Ponowna wysyłka nadpisuje poprzednią odpowiedź (do terminu RSVP); historia zo
 
 Apps Script wystawia endpoint: pobierz zaproszenie po kodzie, zapisz odpowiedź (tylko z poprawnym kodem). Endpoint zwraca wyłącznie dane jednego zaproszenia.
 
+### 7.7 Galeria zdjęć od gości (zaakceptowane przez parę)
+
+- Goście dodają zdjęcia z telefonu; pliki trafiają do folderu na Dysku Google pary przez ten sam Apps Script (darmowe, 15 GB).
+- Przed wysłaniem zdjęcia są zmniejszane w przeglądarce (np. do ~2000 px dłuższego boku, JPEG), żeby wysyłka była szybka i zmieściły się tysiące zdjęć. Można wybrać kilka zdjęć naraz.
+- Dostęp (oglądanie i dodawanie):
+  - z linku osobistego / QR z zaproszenia — sekcja „Galeria” na stronie,
+  - z **kartek z QR na stołach** w dniu wesela — osobny link „wydarzeniowy” (stały kod w konfiguracji), prowadzący prosto do „Dodaj zdjęcie” i galerii; nie daje dostępu do RSVP.
+- Strona ogólna nie pokazuje galerii (zdjęcia gości są prywatne).
+- Zdjęcia pojawiają się w galerii od razu, bez akceptacji. Para usuwa niechciane, kasując plik z folderu na Dysku.
+- Przy zdjęciu zapisywane jest, od kogo pochodzi (nazwa zaproszenia lub opcjonalny podpis przy linku wydarzeniowym).
+- Sekcja galerii może być ukryta do dnia wesela (przełącznik w konfiguracji) — przed weselem nie ma czego oglądać.
+
 ### 7.6 Wygląd — kierunek
 
 Klimat wnętrza sali, nie jej strony:
@@ -121,6 +135,7 @@ Przed implementacją: makiety koperty i strony do akceptacji przez parę (2–3 
 - Narzędzia front-endu (rekomendacja: Vite + TypeScript, animacje CSS/GSAP, bez ciężkiego frameworka).
 - Hosting statyczny (Netlify / GitHub Pages / Cloudflare Pages) i podpięcie domeny.
 - Format kodu zaproszenia, ograniczanie częstotliwości zapytań, sposób generowania QR.
+- Wyświetlanie galerii (siatka, powiększanie, ładowanie miniatur z Dysku) i limity wysyłki.
 - Szczegóły animacji w ramach kierunku z 7.2 i 7.6.
 
 ## 9. Do ustalenia przez parę (nie blokuje startu)
