@@ -6,7 +6,7 @@
 
 **Architecture:** Front-end Vite + TypeScript (bez frameworka) czyta treści z `src/config/wedding.json` (wbudowane przy buildzie) i rozmawia z jednym Web App w Google Apps Script (`apps-script/`), który czyta/zapisuje arkusz „Zaproszenia/Odpowiedzi” i folder zdjęć na Dysku. Czysta logika (parsowanie URL, widoczność sekcji, model formularza, logika arkusza) jest w osobnych modułach testowanych Vitestem; kod Apps Script dzieli się na `Logic.js` (czysty, testowany w Node) i `Code.js` (I/O arkusza/Dysku).
 
-**Tech Stack:** Node 22 LTS, Vite 6, TypeScript 5 (strict), Vitest + jsdom, GSAP 3 (animacja koperty), Google Apps Script (V8), pakiet `qrcode` (skrypt generujący QR offline).
+**Tech Stack:** Node 26 LTS, Vite 6, TypeScript 5 (strict), Vitest + jsdom, GSAP 3 (animacja koperty), Google Apps Script (V8), pakiet `qrcode` (skrypt generujący QR offline).
 
 **Spec:** `docs/superpowers/specs/2026-12-06-strona-slubna-design.md`
 
@@ -39,22 +39,24 @@
 
 Na maszynie brak Node.js. **Przed instalacją zapytaj użytkownika.**
 
-- [ ] **Step 1:** Zapytaj o zgodę na `winget install OpenJS.NodeJS.LTS`. Po zgodzie zainstaluj.
-- [ ] **Step 2:** Zweryfikuj w nowym shellu: `node -v` → `v22.x`, `npm -v` → `10.x`.
+- [x] **Step 1:** Zgoda uzyskana, Node.js LTS zainstalowany przez winget.
+- [x] **Step 2:** `node -v` → `v26.14.0`, `npm -v` → `11.21.3`. (W nowych powłokach PATH może wymagać odświeżenia: `$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`.)
 
 ---
 
-### Task 1: Makiety do wyboru (checkpoint z parą)
+### Task 1: Makieta wariantu „ciemny wieczorny przy świecach” (checkpoint z parą)
+
+Para wybrała kierunek: **ciemny wieczorny** — tło głębokiego brązu, blask świec, koperta podświetlona ciepłym światłem; cegła/terakota i stare złoto jako akcenty, kremowy papier tylko na kopercie i karcie zaproszenia.
 
 **Files:**
-- Create: `design/mockups/wariant-a.html`, `design/mockups/wariant-b.html`, `design/mockups/wariant-c.html`, `design/mockups/README.md`
+- Create: `design/mockups/wieczorny-1.html`, `design/mockups/wieczorny-2.html`, `design/mockups/README.md`
 
-Każdy wariant to samodzielny plik HTML (CSS/JS inline, czcionki z Google Fonts) pokazujący: ekran koperty w wersji osobistej („Kochani Anna i Tomek”) z działającą animacją otwarcia oraz pierwszy ekran strony informacyjnej + jedną sekcję (Ceremonia) — w widoku telefonu 390 px. Warianty różnią się wyraźnie: (A) jasny kremowy papier z ceglaną pieczęcią i złotymi liniami; (B) ciemny wieczorny — tło głębokiego brązu, blask świec, koperta podświetlona; (C) łuki sklepień jako główny motyw kompozycji, terakota jako tło sekcji. Każdy wariant ma inną parę czcionek (szeryf + bezszeryf + odręczna), wypisaną w README. Użyj skilla `frontend-design:frontend-design` przy projektowaniu.
+Dwie odsłony tego samego kierunku, różniące się parą czcionek (szeryf + bezszeryf + odręczna) i detalami (np. kształt pieczęci, ornament, rodzaj poświaty). Każdy plik samodzielny (CSS/JS inline, Google Fonts), pokazuje w widoku 390 px: kopertę w wersji osobistej („Kochani Anna i Tomek”) z działającą animacją otwarcia oraz pierwszy ekran strony informacyjnej + sekcję Ceremonia. Pary czcionek wypisane w README. Użyj skilla `frontend-design:frontend-design`.
 
-- [ ] **Step 1:** Zbuduj trzy warianty.
-- [ ] **Step 2:** Otwórz każdy w Chrome (narzędzia claude-in-chrome) w szerokości 390 px, zrób zrzut przed i po animacji; sprawdź, że animacja kończy się na stronie informacyjnej.
-- [ ] **Step 3:** Commit: `git add design && git commit -m "design: trzy warianty makiet koperty i strony"`.
-- [ ] **Step 4: CHECKPOINT** — pokaż parze warianty (ścieżki plików + zrzuty), zapytaj o wybór i poprawki. Zapisz decyzję w `design/mockups/README.md` (wybrany wariant, paleta hex, czcionki, uwagi). Kolejne taski używają tej decyzji jako źródła tokenów. Nie przechodź dalej bez wyboru.
+- [ ] **Step 1:** Zbuduj obie odsłony.
+- [ ] **Step 2:** Otwórz każdą w Chrome (narzędzia claude-in-chrome) w szerokości 390 px, zrób zrzut przed i po animacji; sprawdź, że animacja kończy się na stronie informacyjnej.
+- [ ] **Step 3:** Commit: `git add design && git commit -m "design: makiety wariantu wieczornego"`.
+- [ ] **Step 4: CHECKPOINT** — pokaż parze obie odsłony (ścieżki plików + zrzuty), zapytaj o wybór czcionek i poprawki. Zapisz decyzję w `design/mockups/README.md` (wybrany wariant, paleta hex, czcionki, uwagi). Kolejne taski używają tej decyzji jako źródła tokenów. Nie przechodź dalej bez wyboru.
 
 ---
 
