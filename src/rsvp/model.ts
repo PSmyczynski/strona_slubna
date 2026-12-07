@@ -57,10 +57,11 @@ export function validate(
     else if (c.length > MAX_NAME) errors.companion = copy.rsvp.errTooLong;
   }
   const max = maxGuests(state, inv);
+  const group = inv.people.length > 1 || inv.plusOne; // jak w formularzu: „skorzystacie” / „skorzystasz”
 
   if (inv.bus) {
     const bus = state.bus;
-    if (!bus) errors["bus.wanted"] = copy.rsvp.errBus;
+    if (!bus) errors["bus.wanted"] = group ? copy.rsvp.errBus : copy.rsvp.errBusSingle;
     else if (bus.wanted) {
       if (!isInt(bus.seats, 1, max)) errors["bus.seats"] = copy.rsvp.errSeats;
       if (stops.length > 0 && (!bus.stop || !stops.includes(bus.stop) || bus.stop.length > MAX_NAME)) {
@@ -70,7 +71,7 @@ export function validate(
   }
   if (inv.lodging) {
     const l = state.lodging;
-    if (!l) errors["lodging.wanted"] = copy.rsvp.errLodging;
+    if (!l) errors["lodging.wanted"] = group ? copy.rsvp.errLodging : copy.rsvp.errLodgingSingle;
     else if (l.wanted) {
       if (!isInt(l.persons, 1, max)) errors["lodging.persons"] = copy.rsvp.errPersons;
       if ((l.notes ?? "").length > MAX_NOTES) errors["lodging.notes"] = copy.rsvp.errTooLong;

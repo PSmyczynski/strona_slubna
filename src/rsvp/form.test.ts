@@ -187,3 +187,58 @@ describe("mountRsvp", () => {
     expect(el.querySelector<HTMLTextAreaElement>("textarea[name=notes]")!.maxLength).toBe(2000);
   });
 });
+
+describe("mountRsvp — teksty dla pary, jednej osoby i osoby towarzyszącej", () => {
+  const one = [{ id: "p1", name: "Ewa" }];
+  const lead = () => el.querySelector("header p")!.textContent;
+  const title = () => el.querySelector("h2")!.textContent;
+  const companionLabel = () => el.querySelector('[name="companion-check"]')!.closest("label")!.textContent;
+  const attend = () => {
+    pick("att-p1", "yes");
+    if (el.querySelector('input[name="att-p2"]')) pick("att-p2", "yes");
+  };
+
+  it("para bez osoby towarzyszącej: nagłówek nie wspomina o osobie towarzyszącej", () => {
+    mount(apiWith(vi.fn()), inv({ plusOne: false }));
+    expect(title()).toBe(copy.rsvp.title);
+    expect(lead()).toBe(copy.rsvp.lead);
+    expect(lead()).not.toMatch(/towarzysz/);
+  });
+  it("para z osobą towarzyszącą: osobny nagłówek i „Przychodzimy z osobą towarzyszącą”", () => {
+    mount(apiWith(vi.fn()), inv({ plusOne: true }));
+    expect(lead()).toBe(copy.rsvp.leadPlusOne);
+    attend();
+    expect(companionLabel()).toBe(copy.rsvp.companionCheck);
+    expect(copy.rsvp.companionCheck).toBe("Przychodzimy z osobą towarzyszącą");
+  });
+  it("jedna osoba z osobą towarzyszącą: zwracamy się do niej w liczbie pojedynczej", () => {
+    mount(apiWith(vi.fn()), inv({ people: one, plusOne: true }));
+    expect(title()).toBe(copy.rsvp.titleSingle);
+    expect(lead()).toBe(copy.rsvp.leadSinglePlusOne);
+    attend();
+    expect(companionLabel()).toBe(copy.rsvp.companionCheckSingle);
+    expect(el.textContent).toContain(copy.rsvp.busQuestion); // autobus dla dwojga: „Pojedziecie”
+  });
+  it("jedna osoba bez osoby towarzyszącej: „Nie, dojadę samodzielnie” (bez „sam(a)”)", () => {
+    mount(apiWith(vi.fn()), inv({ people: one, plusOne: false }));
+    expect(lead()).toBe(copy.rsvp.leadSingle);
+    attend();
+    expect(el.textContent).toContain("Nie, dojadę samodzielnie");
+    expect(el.textContent).not.toContain("sam(a)");
+  });
+  it("podziękowanie: „Wasza odpowiedź” dla pary, „Twoja odpowiedź” dla jednej osoby", async () => {
+    const ok = vi.fn(async () => ({ ok: true as const, submittedAt: "x" }));
+    mount(apiWith(ok), inv({ plusOne: false, bus: false, lodging: false }));
+    pick("att-p1", "yes");
+    pick("att-p2", "no");
+    submitBtn().click();
+    await flush();
+    expect(el.textContent).toContain(copy.rsvp.thanksLead);
+    expect(copy.rsvp.thanksLead).toMatch(/^Wasza odpowiedź/);
+    mount(apiWith(ok), inv({ people: one, plusOne: false, bus: false, lodging: false }));
+    pick("att-p1", "yes");
+    submitBtn().click();
+    await flush();
+    expect(el.textContent).toContain(copy.rsvp.thanksLeadSingle);
+  });
+});

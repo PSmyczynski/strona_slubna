@@ -1,5 +1,5 @@
 /** Drobne formatowanie dla strony: daty po polsku, link do map, numer telefonu. Nazwy miesięcy/dni w src/copy.ts. */
-import { copy } from "../copy";
+import { copy } from "../copy.ts";
 
 function parts(iso: string): [number, number, number] {
   const [y, m, d] = iso.split("-").map(Number);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Invitation } from "../api/types";
 import { initialState, isClosed, normalize, validate } from "./model";
+import { copy } from "../copy";
 
 const inv = (o: Partial<Invitation> = {}): Invitation => ({
   code: "K7M2PQX",
@@ -93,5 +94,17 @@ describe("isClosed", () => {
   });
   it("brak terminu → otwarte", () => {
     expect(isClosed(null, new Date())).toBe(false);
+  });
+});
+
+describe("validate — komunikaty w liczbie pojedynczej dla jednej osoby", () => {
+  it("jedna osoba bez towarzyszącej: „skorzystasz” / „potrzebujesz”; z towarzyszącą: forma mnoga", () => {
+    const single = inv({ people: [{ id: "p1", name: "Ewa" }], plusOne: false });
+    const e = validate({ ...initialState(single), attendance: { p1: true } }, single, ["A"]);
+    expect(e["bus.wanted"]).toBe(copy.rsvp.errBusSingle);
+    expect(e["lodging.wanted"]).toBe(copy.rsvp.errLodgingSingle);
+    const withPlus = inv({ people: [{ id: "p1", name: "Ewa" }], plusOne: true });
+    const e2 = validate({ ...initialState(withPlus), attendance: { p1: true } }, withPlus, ["A"]);
+    expect(e2["bus.wanted"]).toBe(copy.rsvp.errBus);
   });
 });

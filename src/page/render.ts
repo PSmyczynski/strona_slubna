@@ -14,6 +14,7 @@ import { bindOrphans, envelopeDate, firstName } from "../envelope/text";
 import "../gallery/gallery.css";
 import { mountGallery, type GalleryOptions } from "../gallery/gallery";
 import { mountRsvp } from "../rsvp/form";
+import { googleCalendarUrl, icsDataUrl, weddingEvent } from "./calendar";
 import { runCountdown, weddingStart, countdown } from "./countdown";
 import { longDate, mapsUrl, telHref, weekdayDate } from "./format";
 import { attachLaceRing, laceFilterDefs } from "./lace";
@@ -109,6 +110,24 @@ function paragraphs(text: string, cls: string): HTMLElement[] {
 
 const sectionTitle = (id: string, text: string, cls = "pg-title") => h("h2", { id, class: cls }, text);
 
+/** „Dodaj do kalendarza” w pasie z odliczaniem; w opisie ogólny adres strony (bez kodu zaproszenia). */
+function calendarLinks(cfg: WeddingConfig, now: Date): HTMLElement {
+  const pageUrl = cfg.siteUrl ? `${cfg.siteUrl}/` : new URL(import.meta.env.BASE_URL, location.origin).href;
+  const ev = weddingEvent(cfg, pageUrl);
+  const t = copy.page.calendar;
+  return h(
+    "div",
+    { class: "band__cal rv" },
+    h("p", { class: "caps-s band__cal-title" }, t.title),
+    h(
+      "div",
+      { class: "band__cal-links" },
+      h("a", { class: "btn-line", href: googleCalendarUrl(ev), target: "_blank", rel: "noopener" }, t.google),
+      h("a", { class: "btn-line", href: icsDataUrl(ev, now), download: t.fileName, "aria-label": t.icsLabel }, t.ics),
+    ),
+  );
+}
+
 export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   const { config: cfg, event, now } = opts;
   const html = document.documentElement;
@@ -199,6 +218,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
         d.u, sep(), hh.u, sep(), mm.u, sep(), ss.u,
       ),
       h("p", { class: "band__script rv" }, bindOrphans(copy.page.countdown.script)),
+      calendarLinks(cfg, now()),
     );
     const stopCountdown = runCountdown(
       { days: d.b, daysLabel: d.small, hours: hh.b, minutes: mm.b, seconds: ss.b },

@@ -135,6 +135,10 @@
 .count small { display: block; margin-top: 10px; font-size: 11px; font-weight: 600; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; opacity: .72; }
 .count i { font-style: normal; font-size: 34px; line-height: 1.15; opacity: .45; padding: 0 2px; }
 .band__script { font-family: var(--font-script); font-weight: 400; line-height: 1.1; word-spacing: .12em; font-size: 40px; margin-top: 30px; color: var(--color-ivory); text-wrap: balance; }
+/* „Dodaj do kalendarza”: dwa przyciski-obrysy obok siebie (na wąskim telefonie jeden pod drugim) */
+.band__cal { margin-top: 34px; }
+.band__cal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 14px; }
+.band__cal .btn-line { margin-top: 0; }
 
 /* ===================== Przyjęcie: świece na cegle ===================== */
 .reception {

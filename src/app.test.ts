@@ -64,6 +64,7 @@ function fakeApi(getInvitation: Api["getInvitation"]): Api & { getInvitation: Re
     getInvitation: vi.fn(getInvitation),
     submitRsvp: vi.fn(async () => ({ ok: true as const, submittedAt: "2027-01-01T00:00:00Z" })),
     listPhotos: vi.fn(async () => []),
+    deletePhoto: vi.fn(async () => {}),
     uploadPhoto: vi.fn(async () => {
       throw new ApiError("server");
     }),
@@ -344,5 +345,19 @@ describe("pas z odliczaniem", () => {
     vi.advanceTimersByTime(600);
     expect(band.hidden).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ma „Dodaj do kalendarza”: Kalendarz Google i plik .ics (bez kodu zaproszenia w opisie)", () => {
+    renderPage(root, { config, event: false, now: () => new Date("2027-01-01T12:00:00Z"), reducedMotion: true, signal: teardown.signal });
+    const band = root.querySelector<HTMLElement>("[data-part=countdown]")!;
+    expect(band.textContent).toContain(copy.page.calendar.title);
+    const google = band.querySelector<HTMLAnchorElement>('a[href^="https://calendar.google.com/"]')!;
+    expect(google.textContent).toBe(copy.page.calendar.google);
+    expect(google.target).toBe("_blank");
+    const ics = band.querySelector<HTMLAnchorElement>("a[download]")!;
+    expect(ics.getAttribute("download")).toBe("slub.ics");
+    expect(ics.getAttribute("href")!.startsWith("data:text/calendar;charset=utf-8,")).toBe(true);
+    expect(ics.textContent).toBe(copy.page.calendar.ics);
+    expect(decodeURIComponent(ics.getAttribute("href")!)).not.toContain("?z=");
   });
 });

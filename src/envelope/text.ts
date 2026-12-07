@@ -1,5 +1,5 @@
 /** Teksty na kopercie: powitanie (linia odręczna + wersaliki), data, imiona nadawców. */
-import { copy } from "../copy";
+import { copy } from "../copy.ts";
 
 export interface Greeting {
   /** linia odręczna (Great Vibes), np. „Kochani”; pusta, gdy powitanie nie zaczyna się znanym słowem */

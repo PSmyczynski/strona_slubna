@@ -40,7 +40,10 @@ let uid = 0;
 export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
   const { invitation: inv, api, stops, deadline, now, contact } = opts;
   const state: RsvpResponse = initialState(inv);
-  const plural = inv.people.length > 1 || inv.plusOne;
+  /** zwracamy się do kilku osób z zaproszenia („Potwierdźcie”, „Wasza odpowiedź”) */
+  const couple = inv.people.length > 1;
+  /** pytania o całą grupę — z osobą towarzyszącą też („Pojedziecie autobusem?”) */
+  const plural = couple || inv.plusOne;
   const idp = `rsvp${++uid}`;
   let busy = false;
 
@@ -88,7 +91,7 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       focusHeading();
     });
     show(
-      h("header", {}, h("h2", { tabindex: -1 }, copy.rsvp.thanksTitle), h("p", {}, copy.rsvp.thanksLead)),
+      h("header", {}, h("h2", { tabindex: -1 }, copy.rsvp.thanksTitle), h("p", {}, couple ? copy.rsvp.thanksLead : copy.rsvp.thanksLeadSingle)),
       h("ul", { class: "rsvp-summary" }, ...lines.map((l) => h("li", {}, l))),
       change,
     );
@@ -124,8 +127,14 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       h(
         "header",
         {},
-        h("h2", { tabindex: -1 }, plural ? copy.rsvp.title : copy.rsvp.titleSingle),
-        h("p", {}, plural ? copy.rsvp.lead : copy.rsvp.leadSingle),
+        h("h2", { tabindex: -1 }, couple ? copy.rsvp.title : copy.rsvp.titleSingle),
+        h(
+          "p",
+          {},
+          couple
+            ? inv.plusOne ? copy.rsvp.leadPlusOne : copy.rsvp.lead
+            : inv.plusOne ? copy.rsvp.leadSinglePlusOne : copy.rsvp.leadSingle,
+        ),
         ...(until ? [h("span", { class: "caps-s" }, copy.rsvp.until(until))] : []),
       ),
     );
@@ -183,7 +192,7 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
         state.companion = cInput.value;
         changed();
       });
-      extras.append(h("div", { class: "q" }, h("label", { class: "check" }, check, h("span", {}, copy.rsvp.companionCheck)), companionRow));
+      extras.append(h("div", { class: "q" }, h("label", { class: "check" }, check, h("span", {}, couple ? copy.rsvp.companionCheck : copy.rsvp.companionCheckSingle)), companionRow));
     }
 
     // ---- autobus

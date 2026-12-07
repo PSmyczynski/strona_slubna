@@ -40,21 +40,26 @@ function zoneOffset(utcMs: number): number {
 }
 
 /** „15:00”, „15.30”, „ok. 15:30” → [15, 30]; nic czytelnego → null. */
-function parseTime(t: string | null): [number, number] | null {
+export function parseTime(t: string | null): [number, number] | null {
   const m = /(\d{1,2})[:.](\d{2})/.exec(t ?? "");
   if (!m) return null;
   const h = Number(m[1]), min = Number(m[2]);
   return h < 24 && min < 60 ? [h, min] : null;
 }
 
-/** Początek ślubu w czasie polskim: godzina ceremonii, potem przyjęcia, a bez godzin — północ dnia ślubu. */
-export function weddingStart(cfg: Pick<WeddingConfig, "date" | "ceremony" | "reception">): Date {
-  const [y, m, d] = cfg.date.split("-").map(Number);
-  const [h, min] = parseTime(cfg.ceremony?.time ?? null) ?? parseTime(cfg.reception.time) ?? [0, 0];
-  const wall = Date.UTC(y, m - 1, d, h, min);
+/** Chwila odpowiadająca godzinie h:min dnia `iso` („2028-08-18”) w czasie polskim; dzień może wyjść poza miesiąc. */
+export function warsawTime(iso: string, h: number, min: number, dayOffset = 0): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  const wall = Date.UTC(y, m - 1, d + dayOffset, h, min);
   // dwa przybliżenia: przesunięcie liczone dla chwili już przesuniętej (poprawne także przy zmianie czasu)
   const first = wall - zoneOffset(wall) * 60000;
   return new Date(wall - zoneOffset(first) * 60000);
+}
+
+/** Początek ślubu w czasie polskim: godzina ceremonii, potem przyjęcia, a bez godzin — północ dnia ślubu. */
+export function weddingStart(cfg: Pick<WeddingConfig, "date" | "ceremony" | "reception">): Date {
+  const [h, min] = parseTime(cfg.ceremony?.time ?? null) ?? parseTime(cfg.reception.time) ?? [0, 0];
+  return warsawTime(cfg.date, h, min);
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

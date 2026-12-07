@@ -1,7 +1,7 @@
 /** Teksty dla gości (poza wedding.json): strona, RSVP, koperta; teksty galerii w src/gallery/copy.ts (re-eksport niżej). */
-export { galleryCopy } from "./gallery/copy";
+export { galleryCopy } from "./gallery/copy.ts";
 
-import { plural } from "./lib/plural";
+import { plural } from "./lib/plural.ts";
 
 export const copy = {
   publicRsvp: "Potwierdź obecność, skanując kod QR z zaproszenia lub otwierając link, który od nas dostałeś",
@@ -12,20 +12,23 @@ export const copy = {
   rsvp: {
     title: "Potwierdźcie obecność",
     titleSingle: "Potwierdź obecność",
-    lead: "Odpowiedzcie, proszę, za siebie i za osobę towarzyszącą.",
+    lead: "Odpowiedzcie, proszę, za każdą osobę z zaproszenia.",
+    leadPlusOne: "Odpowiedzcie, proszę, za każdą osobę z zaproszenia — możecie też przyjść z osobą towarzyszącą.",
     leadSingle: "Daj nam znać, czy będziesz z nami.",
+    leadSinglePlusOne: "Daj nam znać, czy będziesz z nami — możesz przyjść z osobą towarzyszącą.",
     until: (date: string) => `DO ${date}`,
     yes: "Z radością przyjdę",
     no: "Niestety nie dam rady",
-    companionCheck: "Przychodzę z osobą towarzyszącą",
+    companionCheck: "Przychodzimy z osobą towarzyszącą",
+    companionCheckSingle: "Przychodzę z osobą towarzyszącą",
     companionName: "Imię i nazwisko osoby towarzyszącej",
     busQuestion: "Pojedziecie autobusem?",
     busQuestionSingle: "Pojedziesz autobusem?",
     lodgingQuestion: "Potrzebujecie noclegu?",
     lodgingQuestionSingle: "Potrzebujesz noclegu?",
     yesShort: "Tak",
-    noBus: "Nie, dojedziemy sami",
-    noBusSingle: "Nie, dojadę sam(a)",
+    noBus: "Nie, dojedziemy samodzielnie",
+    noBusSingle: "Nie, dojadę samodzielnie",
     noLodging: "Nie",
     seats: "Ile miejsc w autobusie?",
     stop: "Z którego przystanku?",
@@ -39,14 +42,17 @@ export const copy = {
     errAttendance: (name: string) => `Zaznacz, czy ${name} będzie`,
     errCompanion: "Wpisz imię osoby towarzyszącej",
     errBus: "Zaznacz, czy skorzystacie z autobusu",
+    errBusSingle: "Zaznacz, czy skorzystasz z autobusu",
     errSeats: "Wybierz liczbę miejsc",
     errStop: "Wybierz przystanek",
     errLodging: "Zaznacz, czy potrzebujecie noclegu",
+    errLodgingSingle: "Zaznacz, czy potrzebujesz noclegu",
     errPersons: "Wybierz liczbę osób",
     errTooLong: "Za długi tekst",
     fixErrors: "Popraw zaznaczone pola",
     thanksTitle: "Dziękujemy!",
-    thanksLead: "Twoja odpowiedź dotarła do nas. Oto podsumowanie:",
+    thanksLead: "Wasza odpowiedź dotarła do nas. Oto podsumowanie:",
+    thanksLeadSingle: "Twoja odpowiedź dotarła do nas. Oto podsumowanie:",
     change: "Zmień odpowiedź",
     present: (name: string) => `${name} — będzie`,
     absent: (name: string) => `${name} — nie będzie`,
@@ -89,6 +95,17 @@ export const copy = {
     mapsLabel: (place: string) => `Jak dojechać: ${place} (Mapy Google, nowa karta)`,
     ceremony: { title: "Ceremonia" },
     reception: { title: "Przyjęcie", from: (time: string) => `od ${time}` },
+    calendar: {
+      title: "Dodaj do kalendarza",
+      google: "Kalendarz Google",
+      ics: "iPhone / Outlook",
+      icsLabel: "Pobierz wydarzenie do kalendarza (plik .ics: iPhone, Outlook i inne)",
+      fileName: "slub.ics",
+      eventTitle: (bride: string, groom: string) => `${bride} & ${groom} — ślub`,
+      ceremony: (time: string | null) => (time ? `Ceremonia ${time}` : "Ceremonia"),
+      reception: (time: string | null) => (time ? `Przyjęcie od ${time}` : "Przyjęcie"),
+      invitation: (url: string) => `Zaproszenie: ${url}`,
+    },
     countdown: {
       title: "Do ślubu zostało",
       label: "Czas do ślubu",
