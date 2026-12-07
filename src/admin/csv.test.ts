@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { toCsv } from "./csv";
+import type { AdminInvitation } from "./types";
+
+const inv = (p: Partial<AdminInvitation>): AdminInvitation => ({
+  code: "K7M2PQX", envelopeName: "Kochani", slots: ["Anna", "Łukasz", "", "", "", "", "", ""],
+  plusOne: false, bus: false, lodging: false, notes: "", response: null, respondedAt: null, ...p,
+});
+
+describe("toCsv", () => {
+  it("zaczyna się od BOM, nagłówek rozdzielony średnikami, wiersze CRLF", () => {
+    const c = toCsv([inv({})]);
+    expect(c.startsWith("﻿")).toBe(true);
+    expect(c.slice(1).split("\r\n")[0]).toBe(
+      "Kod;Na kopercie;Osoby;Status;Będą;Nie będą;Osoba towarzysząca;Autobus;Miejsca;Przystanek;Nocleg;Osoby nocleg;Uwagi nocleg;Uwagi;Data odpowiedzi;Link");
+    expect(c.slice(1).split("\r\n")).toHaveLength(2);
+  });
+  it("cudzysłowy i średniki w nazwie", () => {
+    expect(toCsv([inv({ envelopeName: 'Kochani "Ania"; Łukasz' })])).toContain(';"Kochani ""Ania""; Łukasz";');
+  });
+  it("nowa linia w uwagach jest w cudzysłowie", () => {
+    const c = toCsv([inv({ response: { attendance: { p1: true, p2: false }, companion: null, bus: null, lodging: null, notes: "linia1\nlinia2; x" } })]);
+    expect(c).toContain('"linia1\nlinia2; x"');
+  });
+  it("bez odpowiedzi => Status", () => {
+    expect(toCsv([inv({})]).split("\r\n")[1]).toContain(";Bez odpowiedzi;");
+  });
+  it("będą / nie będą / autobus / nocleg / link", () => {
+    const row = toCsv([inv({ plusOne: true, response: {
+      attendance: { p1: true, p2: false }, companion: "Kasia", bus: { wanted: true, seats: 3, stop: "Oleśnica" },
+      lodging: { wanted: true, persons: 2, notes: "dostawka" }, notes: "", submittedAt: "2027-03-14T18:20:00Z" } })], { base: "https://x.pl" }).split("\r\n")[1];
+    const f = row.split(";");
+    expect(f.slice(0, 12)).toEqual(["K7M2PQX", "Kochani", "2", "Będą", "Anna", "Łukasz", "Kasia", "Tak", "3", "Oleśnica", "Tak", "2"]);
+    expect(f[12]).toBe("dostawka");
+    expect(f[15]).toBe("https://x.pl/?z=K7M2PQX");
+  });
+  it("neutralizuje formuły arkusza", () => {
+    expect(toCsv([inv({ envelopeName: "=HYPERLINK(1)" })])).toContain(";'=HYPERLINK(1);");
+  });
+});
+
+describe("neutralizacja formuł (wąska)", () => {
+  const cell = (name: string) => toCsv([inv({ envelopeName: name })]).split("\r\n")[1].split(";")[1];
+  it("numery telefonu i liczby ujemne bez zmian", () => {
+    expect(cell("+48 600 100 200")).toBe("+48 600 100 200");
+    expect(cell("-5")).toBe("-5");
+  });
+  it("formuły dostają apostrof", () => {
+    expect(cell("=SUMA(A1)")).toBe("'=SUMA(A1)");
+    expect(cell("@cmd")).toBe("'@cmd");
+    expect(cell("+A1+1")).toBe("'+A1+1");
+    expect(cell("-2+3*cmd|' /C calc'!A0")).toBe("'-2+3*cmd|' /C calc'!A0");
+  });
+});

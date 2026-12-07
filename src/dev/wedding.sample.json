@@ -1,0 +1,42 @@
+{
+  "couple": { "bride": "Natalia Paluch", "groom": "Piotr Smyczyński", "initials": "N & P" },
+  "date": "2028-08-18",
+  "rsvpDeadline": "2028-06-30",
+  "ceremony": {
+    "name": "Kościół pw. św. Jadwigi Śląskiej",
+    "address": "ul. Przykładowa 1, Kąty Wrocławskie",
+    "time": "15:00",
+    "lat": 51.0306,
+    "lng": 16.7672
+  },
+  "reception": {
+    "name": "Sarah",
+    "address": "Kuklice",
+    "time": "17:00",
+    "lat": 50.9558957,
+    "lng": 16.9459974
+  },
+  "schedule": [
+    { "time": "15:00", "label": "Ślub w kościele" },
+    { "time": "16:15", "label": "Przejazd na salę" },
+    { "time": "17:00", "label": "Powitanie i obiad" },
+    { "time": "21:00", "label": "Tort weselny" },
+    { "time": "23:30", "label": "Oczepiny" }
+  ],
+  "bus": {
+    "info": "Autobus zabierze Was przed ceremonią, zawiezie z kościoła na salę, a po weselu odwiezie z powrotem.\nKursy powrotne o 1:00 i o 4:00.",
+    "stops": ["Wrocław, Dworzec Główny (od ul. Suchej)", "Kąty Wrocławskie, Rynek"]
+  },
+  "lodging": {
+    "info": "Na miejscu, w Sarah, czekają na Was pokoje dwu- i trzyosobowe.\n\nŚniadanie w sobotę do 11:00 — bez pośpiechu."
+  },
+  "gifts": {
+    "text": "Wasza obecność jest dla nas najpiękniejszym prezentem.\nJeśli chcecie nas czymś obdarować — zamiast kwiatów przynieście butelkę wina do naszej domowej piwniczki."
+  },
+  "gallery": { "visibleFrom": null },
+  "contact": [
+    { "name": "Natalia", "phone": "+48 600 000 000" },
+    { "name": "Piotr", "phone": "+48 600 000 001" }
+  ],
+  "apiUrl": null
+}

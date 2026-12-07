@@ -1,0 +1,189 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api/types";
+import type { Api, Invitation, RsvpResponse } from "../api/types";
+import { copy } from "../copy";
+import { mountRsvp } from "./form";
+
+const contact = [{ name: "Natalia", phone: "+48 600 100 200" }];
+const inv = (o: Partial<Invitation> = {}): Invitation => ({
+  code: "K7M2PQX",
+  envelopeName: "Anna i Marek",
+  people: [{ id: "p1", name: "Anna" }, { id: "p2", name: "Marek" }],
+  plusOne: true,
+  bus: true,
+  lodging: true,
+  response: null,
+  ...o,
+});
+
+let el: HTMLElement;
+beforeEach(() => {
+  document.body.innerHTML = '<div id="r"></div>';
+  el = document.getElementById("r")!;
+});
+
+function apiWith(submit: Api["submitRsvp"]): Api {
+  return { submitRsvp: submit } as unknown as Api;
+}
+const mount = (api: Api, i = inv(), over: { deadline?: string | null; now?: Date; stops?: string[] } = {}) =>
+  mountRsvp(el, {
+    invitation: i,
+    api,
+    stops: over.stops ?? ["Oleśnica"],
+    deadline: over.deadline ?? null,
+    now: over.now ?? new Date("2028-01-01T10:00:00Z"),
+    contact,
+  });
+const radio = (name: string, value: string) =>
+  el.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`)!;
+const pick = (name: string, value: string) => {
+  const r = radio(name, value);
+  r.checked = true;
+  r.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const submitBtn = () => el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+function fillValid() {
+  pick("att-p1", "yes");
+  pick("att-p2", "no");
+  pick("bus", "yes");
+  const stop = el.querySelector<HTMLSelectElement>('select[name="bus-stop"]')!;
+  stop.value = "Oleśnica";
+  stop.dispatchEvent(new Event("change", { bubbles: true }));
+  const seats = el.querySelector<HTMLSelectElement>('select[name="bus-seats"]')!;
+  seats.value = "1";
+  seats.dispatchEvent(new Event("change", { bubbles: true }));
+  pick("lodging", "no");
+}
+
+describe("mountRsvp", () => {
+  it("brak pola osoby towarzyszącej w DOM, gdy plusOne=false", () => {
+    mount(apiWith(vi.fn()), inv({ plusOne: false }));
+    expect(el.querySelector('[name="companion"]')).toBeNull();
+    expect(el.querySelector('[name="companion-check"]')).toBeNull();
+  });
+
+  it("podwójne kliknięcie „Wyślij” wywołuje submitRsvp raz, przycisk disabled w trakcie", async () => {
+    let resolve!: (v: { ok: true; submittedAt: string }) => void;
+    const submit = vi.fn(() => new Promise<{ ok: true; submittedAt: string }>((r) => (resolve = r)));
+    mount(apiWith(submit));
+    fillValid();
+    submitBtn().click();
+    expect(submitBtn().disabled).toBe(true);
+    submitBtn().click();
+    el.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    expect(submit).toHaveBeenCalledTimes(1);
+    resolve({ ok: true, submittedAt: "x" });
+    await flush();
+  });
+
+  it("błąd sieci → komunikat i zachowane wartości", async () => {
+    const submit = vi.fn().mockRejectedValue(new ApiError("network"));
+    mount(apiWith(submit));
+    fillValid();
+    el.querySelector<HTMLTextAreaElement>("textarea[name=notes]")!.value = "do zobaczenia na parkiecie";
+    el.querySelector("textarea[name=notes]")!.dispatchEvent(new Event("input", { bubbles: true }));
+    submitBtn().click();
+    await flush();
+    expect(el.textContent).toContain(copy.sendFailed);
+    expect(radio("att-p1", "yes").checked).toBe(true);
+    expect(radio("att-p2", "no").checked).toBe(true);
+    expect(el.querySelector<HTMLTextAreaElement>("textarea[name=notes]")!.value).toBe("do zobaczenia na parkiecie");
+    expect(submitBtn().disabled).toBe(false);
+  });
+
+  it("błąd serwera → grzeczny komunikat, wartości zachowane", async () => {
+    mount(apiWith(vi.fn().mockRejectedValue(new ApiError("server"))));
+    fillValid();
+    submitBtn().click();
+    await flush();
+    expect(el.textContent).toContain(copy.sendRejected);
+    expect(radio("att-p1", "yes").checked).toBe(true);
+  });
+
+  it("sukces → podziękowanie z podsumowaniem i „Zmień odpowiedź”", async () => {
+    const submit = vi.fn(async (_c: string, _r: RsvpResponse) => ({ ok: true as const, submittedAt: "x" }));
+    mount(apiWith(submit));
+    pick("att-p1", "yes");
+    pick("att-p2", "yes");
+    pick("bus", "yes");
+    const stop = el.querySelector<HTMLSelectElement>('select[name="bus-stop"]')!;
+    stop.value = "Oleśnica";
+    stop.dispatchEvent(new Event("change", { bubbles: true }));
+    pick("lodging", "no");
+    submitBtn().click();
+    await flush();
+    expect(submit).toHaveBeenCalledTimes(1);
+    const sent = submit.mock.calls[0][1];
+    expect(sent.bus).toEqual({ wanted: true, seats: 2, stop: "Oleśnica" });
+    expect(el.textContent).toContain("Anna — będzie");
+    expect(el.textContent).toContain("Autobus: 2 miejsca, Oleśnica");
+    const change = [...el.querySelectorAll("button")].find((b) => b.textContent === "Zmień odpowiedź")!;
+    expect(change).toBeTruthy();
+    change.click();
+    expect(radio("att-p1", "yes").checked).toBe(true);
+  });
+
+  it("nieprawidłowy formularz: błędy, fokus na pierwszym polu, brak wysyłki", async () => {
+    const submit = vi.fn();
+    mount(apiWith(submit));
+    pick("att-p1", "yes");
+    submitBtn().click();
+    await flush();
+    expect(submit).not.toHaveBeenCalled();
+    const alerts = el.querySelectorAll("[data-error]:not([hidden])");
+    expect(alerts.length).toBeGreaterThan(0);
+    expect(el.textContent).toContain("Zaznacz, czy Marek będzie");
+    expect(document.activeElement).toBe(radio("att-p2", "yes"));
+    expect(radio("att-p2", "yes").getAttribute("aria-describedby")).toBeTruthy();
+  });
+
+  it("istniejąca odpowiedź → formularz wstępnie wypełniony", () => {
+    const response: RsvpResponse = {
+      attendance: { p1: true, p2: false },
+      companion: "Ola",
+      bus: { wanted: false, seats: 0, stop: null },
+      lodging: { wanted: true, persons: 2, notes: "cicho" },
+      notes: "uwaga",
+    };
+    mount(apiWith(vi.fn()), inv({ response }));
+    expect(radio("att-p1", "yes").checked).toBe(true);
+    expect(radio("att-p2", "no").checked).toBe(true);
+    expect(el.querySelector<HTMLInputElement>('input[name="companion"]')!.value).toBe("Ola");
+    expect(radio("bus", "no").checked).toBe(true);
+    expect(radio("lodging", "yes").checked).toBe(true);
+    expect(el.querySelector<HTMLTextAreaElement>("textarea[name=notes]")!.value).toBe("uwaga");
+  });
+
+  it("termin w nagłówku wielkimi literami, z polską nazwą miesiąca", () => {
+    mount(apiWith(vi.fn()), inv(), { deadline: "2028-06-30" });
+    expect(el.querySelector("header")!.textContent).toContain(copy.rsvp.until("30 CZERWCA 2028"));
+    el.replaceChildren();
+    mount(apiWith(vi.fn()), inv(), { deadline: "30.06.2028" });
+    expect(el.querySelector("header")!.textContent).not.toContain("DO ");
+  });
+
+  it("po terminie → brak formularza, prośba o kontakt i telefon", () => {
+    mount(apiWith(vi.fn()), inv(), { deadline: "2028-06-30", now: new Date("2028-07-02T10:00:00Z") });
+    expect(el.querySelector("form")).toBeNull();
+    expect(el.textContent).toContain(copy.rsvp.closedLead);
+    expect(el.querySelector('a[href="tel:+48600100200"]')).toBeTruthy();
+  });
+
+  it("ApiError deadline przy wysyłce → widok zamknięty", async () => {
+    mount(apiWith(vi.fn().mockRejectedValue(new ApiError("deadline"))));
+    fillValid();
+    submitBtn().click();
+    await flush();
+    expect(el.querySelector("form")).toBeNull();
+    expect(el.textContent).toContain(copy.rsvp.closedLead);
+  });
+
+  it("limity długości pól zgodne z serwerem", () => {
+    mount(apiWith(vi.fn()));
+    pick("att-p1", "yes");
+    expect(el.querySelector<HTMLInputElement>('input[name="companion"]')!.maxLength).toBe(100);
+    expect(el.querySelector<HTMLTextAreaElement>("textarea[name=notes]")!.maxLength).toBe(2000);
+  });
+});

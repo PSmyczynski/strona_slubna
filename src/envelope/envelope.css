@@ -1,0 +1,146 @@
+/* Koperta i animacja otwarcia — port makiety design/mockups/burgund.html (Burgund v2).
+   Wszystkie klasy z przedrostkiem env-, bo w scenie leży też klon pierwszego ekranu strony (karta w kopercie).
+   Kompozycja pionowej koperty w jednej jednostce: --ew (szerokość koperty, ustawia JS). */
+
+html.env-locked { overflow: hidden; }
+/* pas paska przewijania pod koniec otwierania przechodzi w kolor papieru */
+html.env-lit { background-color: #EEE5D6; transition: background-color .8s ease; }
+/* elementy pierwszego ekranu, które mają się pojawić dopiero po zniknięciu koperty (np. „Przewiń”) */
+html.env-locked [data-envelope-reveal] { opacity: 0 !important; }
+/* pierwszy ekran na własnej warstwie, dopóki koperta jest na ekranie — tak jak karta w animacji (to samo wygładzanie
+   tekstu) → podmiana bez śladu; klasę zdejmuje finish() chwilę po podmianie */
+.env-flip-target { will-change: transform; }
+[data-env-focus]:focus { outline: none; }
+
+.env-stage {
+  position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #1A0307;
+  font-family: var(--font-serif); font-size: 18px; line-height: 1.55; color: var(--color-ink);
+  font-variant-numeric: lining-nums; -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none;
+  --env-linen: url("/img/envelope/linen-720.webp");   /* kwadratowy wycinek lnu, 720 px, ~105 KB (pod winem) */
+}
+.env-stage:focus { outline: none; }
+.env-stage [hidden] { display: none !important; }
+:where(.env-stage) button { font: inherit; color: inherit; }
+.env-stage :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 3px; }
+.env-stage img { display: block; }
+
+/* tło: świece na cegle, rozmyte już w pliku (żadnych filtrów w przeglądarce) */
+.env-bg { position: absolute; inset: 0; z-index: 0; background: url("/img/envelope/bg-candles-1400.webp") center/cover; }
+.env-bg::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(110% 80% at 50% 46%, rgba(46, 5, 12, .30), rgba(18, 1, 5, .86) 78%); }
+/* telefon: koperta leży na tle jak na komputerze — mniejsze rozmycie (wąski kadr), łagodniejsza winieta */
+@media (max-width: 599px) {
+  .env-bg { background-image: url("/img/envelope/bg-candles-900.webp"); background-size: auto 165%; background-position: 50% 100%; }
+  .env-bg::after { background: radial-gradient(140% 80% at 50% 40%, rgba(46, 5, 12, .18), rgba(18, 1, 5, .74) 95%); }
+}
+.env-light { position: absolute; inset: 0; z-index: 0; opacity: 0;
+  background: radial-gradient(80% 62% at 45% 55%, #F5EEE2, #EDE3D3); }
+
+/* warstwy koperty: każda osobno w kontekście sceny (z-index klapki zmienia się w trakcie) */
+.env-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.env-eshadow { z-index: 1; border-radius: 3px;
+  box-shadow: 0 2px 3px rgba(10, 0, 3, .45), 0 18px 30px rgba(10, 0, 3, .5), 0 50px 90px rgba(10, 0, 3, .45); }
+.env-back { z-index: 1; }
+.env-cardclip { z-index: 3; position: absolute; overflow: hidden; pointer-events: none; }
+.env-front, .env-bottom { z-index: 4; }
+.env-flapshadow, .env-textlayer { z-index: 5; }
+.env-flapwrap { z-index: 6; }
+.env-seal, .env-hint { z-index: 7; }
+.env-skip { z-index: 8; }
+
+.env-tex { position: absolute; inset: 0;
+  background-color: var(--color-wine); background-image: var(--env-linen); background-size: cover; background-position: center;
+  background-blend-mode: soft-light; }
+.env-back .env-tex { background-color: var(--color-wine-deep); }
+.env-back .env-tex::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.5), rgba(0,0,0,.12) 55%); }
+.env-front .env-tex::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(90% 60% at 50% 60%, rgba(255,210,200,.05), rgba(0,0,0,.26)); }
+.env-bottom .env-tex::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,222,212,.08), rgba(0,0,0,.16)); }
+.env-seams { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+
+/* klapka 3D: perspektywa z oka widza (środek ekranu), obrót wokół górnej krawędzi */
+.env-flap { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 50% 0; transform-style: preserve-3d; }
+.env-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.env-flapshadow { overflow: hidden; }
+.env-face--front .env-tex::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(255,225,215,.10), rgba(0,0,0,0) 45%, rgba(0,0,0,.20)); }
+.env-face--back { transform: rotateY(180deg); }
+/* światło na klapce: przód ciemnieje, gdy odchyla się od światła; podszewka jaśnieje, gdy kładzie się płasko */
+.env-flap .env-shade { position: absolute; inset: 0; background: #12000A; opacity: 0; pointer-events: none; }
+.env-flap .env-shade--back { background: #2B1209; }
+/* podszewka: kremowy len + drobny wzór gałązek */
+.env-lining { position: absolute; inset: 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%237A2430' stroke-opacity='.20' stroke-width='.9' stroke-linecap='round'%3E%3Cpath d='M12 40c5-5 11-7 18-7'/%3E%3Cpath d='M17 36.5c-.8-3 .4-5.2 2.6-6.4M21.6 34.6c-.3-3 1.3-4.9 3.6-5.6M26 33.4c.6-2.6 2.4-3.8 4.6-4.1M18 37.3c2.7 1.3 5 1.1 6.6-.3M22.6 35.4c2.6 1 4.6.8 6.1-.4'/%3E%3C/g%3E%3Ccircle cx='46' cy='16' r='1.3' fill='%237A2430' fill-opacity='.16'/%3E%3C/svg%3E") 0 0/64px 64px,
+    repeating-linear-gradient(0deg, rgba(110, 80, 50, .06) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(110, 80, 50, .05) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #E9DCC6, #F2E8D8 70%);
+}
+.env-lining::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(60, 20, 10, .18), rgba(0,0,0,0) 40%); }
+.env-lace { position: absolute; left: 0; top: 0; height: 48px; transform-origin: 0 8px;
+  background: url("/img/envelope/flap-lace.webp") 0 0 / 760px 48px no-repeat; pointer-events: none; }
+.env-lace--shadow { background-image: url("/img/envelope/flap-lace-shadow.webp"); }
+.env-face--back .env-lace { opacity: .92; }
+.env-cast { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 50% 0; opacity: 0; background: 0 0 / 100% 100% no-repeat; }
+
+/* napisy na kopercie: tłoczone w kości słoniowej; wielkie litery z CSS (w DOM zwykły zapis) */
+.env-txt { position: absolute; left: 0; right: 0; text-align: center; color: var(--color-ivory); pointer-events: none;
+  text-shadow: 0 1px 0 rgba(20, 0, 5, .55), 0 -1px 0 rgba(255, 230, 220, .08); }
+/* powitanie na kieszeni, jak linia adresata: odręczne „Kochani” nad wersalikami imion. Wszystko w jednostkach --ew
+   (ta sama kompozycja na każdym telefonie), z czytelnym minimum na najmniejszych ekranach */
+.env-to__script { display: block; font-family: var(--font-script); font-size: max(24px, calc(var(--ew, 343px) * .095)); line-height: 1;
+  color: var(--color-ivory); opacity: .92; }
+.env-to__caps { display: block; margin-top: calc(var(--ew, 343px) * .024); font-size: max(10px, calc(var(--ew, 343px) * .036)); font-weight: 500;
+  letter-spacing: .36em; text-indent: .36em; text-transform: uppercase; white-space: nowrap; }
+/* koperta pozioma (komputer) */
+.env-stage--wide .env-to__script { font-size: clamp(34px, calc(var(--ew) * .054), 48px); }
+.env-stage--wide .env-to__caps { margin-top: clamp(10px, calc(var(--ew) * .015), 14px); font-size: clamp(13px, calc(var(--ew) * .019), 17px);
+  letter-spacing: .46em; text-indent: .46em; }
+
+.env-hint {
+  position: absolute; left: 0; top: 0; transform: translateX(-50%);
+  background: none; border: 0; cursor: pointer; padding: 13px 12px; min-height: 44px;
+  color: var(--color-ivory); font-size: max(10px, calc(var(--ew, 343px) * .031)); font-weight: 600; letter-spacing: .38em; text-indent: .38em;
+  white-space: nowrap; text-transform: uppercase;
+  text-shadow: 0 1px 0 rgba(20, 0, 5, .55);
+  display: flex; align-items: center; gap: calc(var(--ew, 343px) * .03);
+}
+.env-hint::before, .env-hint::after { content: ""; width: calc(var(--ew, 343px) * .055); height: 1px; background: currentColor; opacity: .5; }
+.env-stage--wide .env-hint { font-size: clamp(11.5px, calc(var(--ew) * .015), 13px); letter-spacing: .42em; text-indent: .42em; gap: 12px; }
+.env-stage--wide .env-hint::before, .env-stage--wide .env-hint::after { width: 22px; }
+
+/* „Pomiń” — tylko przy kolejnej wizycie */
+.env-skip { position: absolute; top: max(6px, env(safe-area-inset-top)); right: max(6px, env(safe-area-inset-right));
+  background: none; border: 0; cursor: pointer; min-height: 44px; padding: 12px 14px;
+  color: var(--color-ivory); font-size: 11px; font-weight: 600; letter-spacing: .34em; text-indent: .34em; text-transform: uppercase;
+  opacity: .72; text-shadow: 0 1px 0 rgba(20, 0, 5, .55); transition: opacity .2s ease; }
+.env-skip:hover, .env-skip:focus-visible { opacity: 1; }
+
+/* pieczęć: wypalone obrazy WebP (całość, cień, dwie połówki, okruchy) */
+.env-seal { position: absolute; left: 0; top: 0; width: 176px; height: 176px; border: 0; background: none; cursor: pointer; padding: 0;
+  border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.env-seal:focus-visible { outline-offset: 8px; }
+.env-seal__in { position: absolute; inset: 0; }
+.env-seal img { position: absolute; left: var(--ix, -14%); top: var(--iy, -14%); width: var(--is, 128%); height: var(--is, 128%); max-width: none; pointer-events: none; }
+.env-seal__left { transform-origin: 38% 52%; }
+.env-seal__right { transform-origin: 64% 52%; }
+.env-seal .env-seal__crumb { width: auto; height: auto; opacity: 0; }
+
+/* karta: klon pierwszego ekranu, przeskalowany; papier czerpany (postrzępiony brzeg z maski) */
+.env-card { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.env-card__shadow { position: absolute; inset: 0;
+  box-shadow: 0 1px 2px rgba(20,0,5,.35), 0 0 0 1px rgba(120, 80, 50, .08), 0 30px 70px rgba(15, 0, 4, .55); }
+.env-card__under { opacity: 0; }
+.env-card__hero { -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+/* karta bez pierwszego ekranu (strona nie podała target) */
+.env-card__paper { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vmin; text-align: center;
+  background: radial-gradient(80% 62% at 45% 55%, #F5EEE2, #EDE3D3); color: var(--color-wine); }
+.env-card__paper-names { font-family: var(--font-caps); font-size: 9vmin; letter-spacing: .2em; text-indent: .2em; text-transform: uppercase; }
+.env-card__paper-date { font-family: var(--font-serif); font-size: 4vmin; letter-spacing: .32em; text-indent: .32em; color: var(--color-ink); }
+
+/* tylko na czas animacji */
+.env-stage--anim .env-seal__in, .env-stage--anim .env-seal img, .env-stage--anim .env-flapwrap, .env-stage--anim .env-card,
+.env-stage--anim .env-cardclip,
+.env-stage--anim .env-layer, .env-stage--anim .env-hint, .env-stage--anim .env-light { will-change: transform, opacity; }
+.env-stage--anim .env-flap { will-change: transform; }   /* bez opacity: grupowanie spłaszczyłoby 3D i zepsuło odwracanie klapki */

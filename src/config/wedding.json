@@ -1,0 +1,21 @@
+{
+  "couple": { "bride": "Natalia Paluch", "groom": "Piotr Smyczyński", "initials": "N & P" },
+  "date": "2028-08-18",
+  "rsvpDeadline": null,
+  "ceremony": null,
+  "reception": {
+    "name": "Sarah",
+    "address": "Kuklice",
+    "time": null,
+    "lat": 50.9558957,
+    "lng": 16.9459974
+  },
+  "schedule": [],
+  "bus": { "info": null, "stops": [] },
+  "lodging": { "info": null },
+  "gifts": { "text": null },
+  "gallery": { "visibleFrom": null },
+  "contact": [],
+  "apiUrl": null,
+  "siteUrl": null
+}

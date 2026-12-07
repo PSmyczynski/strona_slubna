@@ -1,0 +1,399 @@
+/**
+ * Logic.js — czysta logika (bez usług Google), testowana w Vitest.
+ * W Apps Script to zwykłe funkcje globalne; stopka module.exports działa tylko w testach.
+ */
+
+var CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+var CODE_LENGTH = 7;
+var MAX_PEOPLE = 8;
+var RATE_LIMIT_MAX = 20;
+var RATE_LIMIT_WINDOW_SEC = 600;
+var PHOTO_RATE_LIMIT_MAX = 60; // kod osobisty: wysyłek i odczytów listy na okno
+var EVENT_UPLOAD_RATE_MAX = 300; // wspólny kod wydarzenia (cała sala): wysyłek na okno
+var EVENT_LIST_RATE_MAX = 2000; // kod wydarzenia: odczyty listy (odpowiedź i tak z cache)
+var PHOTO_LIST_CACHE_SEC = 30;
+var PHOTO_LIST_CACHE_MAX_BYTES = 90 * 1024; // limit wartości CacheService to 100 KB
+var MAX_PHOTO_BASE64 = 4 * 1024 * 1024;
+var MAX_PHOTO_AUTHOR = 40;
+var MAX_NOTES = 2000;
+var MAX_NAME = 100;
+
+function parseFlag(v) {
+  if (v === true) return true;
+  if (typeof v === "number") return v === 1;
+  if (typeof v !== "string") return false;
+  var s = v.trim().toLowerCase();
+  return s === "tak" || s === "x" || s === "1" || s === "true";
+}
+
+function generateCode(existing, rand) {
+  for (var attempt = 0; attempt < 1000; attempt++) {
+    var code = "";
+    for (var i = 0; i < CODE_LENGTH; i++) {
+      code += CODE_ALPHABET.charAt(Math.floor(rand() * CODE_ALPHABET.length) % CODE_ALPHABET.length);
+    }
+    if (!existing.has(code)) return code;
+  }
+  throw new Error("Nie udało się wygenerować unikalnego kodu");
+}
+
+function rowToInvitation(row, latestResponse) {
+  var people = [];
+  for (var n = 1; n <= MAX_PEOPLE; n++) {
+    var name = String(row["Osoba " + n] == null ? "" : row["Osoba " + n]).trim();
+    if (name) people.push({ id: "p" + n, name: name });
+  }
+  return {
+    code: String(row["Kod"] == null ? "" : row["Kod"]).trim(),
+    envelopeName: String(row["Na kopercie"] == null ? "" : row["Na kopercie"]).trim(),
+    people: people,
+    plusOne: parseFlag(row["+1"]),
+    bus: parseFlag(row["Autobus"]),
+    lodging: parseFlag(row["Nocleg"]),
+    response: latestResponse || null,
+  };
+}
+
+/** Chroni przed wstrzyknięciem formuły (=, +, -, @) z tekstu gościa. */
+function safeCell(v) {
+  var s = String(v == null ? "" : v);
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
+function responseToRow(code, r, inv, now) {
+  var present = [];
+  var absent = [];
+  inv.people.forEach(function (p) {
+    (r.attendance[p.id] ? present : absent).push(p.name);
+  });
+  var bus = r.bus && r.bus.wanted ? r.bus : null;
+  var lodging = r.lodging && r.lodging.wanted ? r.lodging : null;
+  return [
+    now.toISOString(),
+    code,
+    inv.envelopeName,
+    safeCell(present.join(", ")),
+    safeCell(absent.join(", ")),
+    safeCell(r.companion),
+    bus ? "TAK" : "NIE",
+    bus ? bus.seats : "",
+    bus ? safeCell(bus.stop) : "",
+    lodging ? "TAK" : "NIE",
+    lodging ? lodging.persons : "",
+    lodging ? safeCell(lodging.notes) : "",
+    safeCell(r.notes),
+    "TAK",
+    JSON.stringify(r),
+  ];
+}
+
+function isInt(n, min, max) {
+  return typeof n === "number" && isFinite(n) && Math.floor(n) === n && n >= min && n <= max;
+}
+
+/** Zwraca komunikat błędu albo null, gdy odpowiedź jest poprawna. */
+function validateResponse(r, inv) {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return "Nieprawidłowa odpowiedź";
+  var att = r.attendance;
+  if (!att || typeof att !== "object" || Array.isArray(att)) return "Brak listy obecności";
+  var known = {};
+  inv.people.forEach(function (p) {
+    known[p.id] = true;
+  });
+  var ids = Object.keys(att);
+  for (var i = 0; i < ids.length; i++) {
+    if (!known[ids[i]]) return "Nieznana osoba: " + ids[i];
+    if (typeof att[ids[i]] !== "boolean") return "Obecność musi być tak/nie";
+  }
+  for (var j = 0; j < inv.people.length; j++) {
+    if (typeof att[inv.people[j].id] !== "boolean") return "Brak odpowiedzi dla: " + inv.people[j].name;
+  }
+  var maxGuests = inv.people.length + (inv.plusOne ? 1 : 0);
+  var anyPresent = inv.people.some(function (p) {
+    return att[p.id] === true;
+  });
+
+  if (r.companion != null) {
+    if (typeof r.companion !== "string") return "Nieprawidłowa osoba towarzysząca";
+    if (r.companion.trim() !== "") {
+      if (!inv.plusOne) return "To zaproszenie nie obejmuje osoby towarzyszącej";
+      if (r.companion.length > MAX_NAME) return "Za długie imię osoby towarzyszącej";
+    }
+  }
+
+  if (r.bus != null) {
+    if (typeof r.bus !== "object" || typeof r.bus.wanted !== "boolean") return "Nieprawidłowy autobus";
+    if (r.bus.wanted) {
+      if (!inv.bus) return "To zaproszenie nie obejmuje autobusu";
+      if (!anyPresent) return "Autobus bez obecnych gości";
+      if (!isInt(r.bus.seats, 1, maxGuests)) return "Nieprawidłowa liczba miejsc";
+      if (r.bus.stop != null && (typeof r.bus.stop !== "string" || r.bus.stop.length > MAX_NAME)) {
+        return "Nieprawidłowy przystanek";
+      }
+    }
+  }
+
+  if (r.lodging != null) {
+    if (typeof r.lodging !== "object" || typeof r.lodging.wanted !== "boolean") return "Nieprawidłowy nocleg";
+    if (r.lodging.wanted) {
+      if (!inv.lodging) return "To zaproszenie nie obejmuje noclegu";
+      if (!anyPresent) return "Nocleg bez obecnych gości";
+      if (!isInt(r.lodging.persons, 1, maxGuests)) return "Nieprawidłowa liczba osób na nocleg";
+      if (r.lodging.notes != null && (typeof r.lodging.notes !== "string" || r.lodging.notes.length > MAX_NOTES)) {
+        return "Nieprawidłowe uwagi do noclegu";
+      }
+    }
+  }
+
+  if (r.notes != null && (typeof r.notes !== "string" || r.notes.length > MAX_NOTES)) {
+    return "Nieprawidłowe uwagi";
+  }
+  return null;
+}
+
+/** count = liczba żądań tego kodu w ostatnich 10 minutach (przed bieżącym). */
+function rateLimitOk(count) {
+  return count < RATE_LIMIT_MAX;
+}
+
+/** Klucz licznika w stałym oknie: po windowSec kubełek po prostu wygasa (bez przesuwania TTL). */
+function rateBucketKey(prefix, code, nowMs, windowSec) {
+  return prefix + code + "_" + Math.floor(nowMs / (windowSec * 1000));
+}
+
+/** Limit zdjęć (kind: "upload" | "list"); kod wydarzenia ma wyższy, bo używa go cała sala. */
+function photoRateLimitOk(count, kind, isEvent) {
+  var max = PHOTO_RATE_LIMIT_MAX;
+  if (isEvent) max = kind === "list" ? EVENT_LIST_RATE_MAX : EVENT_UPLOAD_RATE_MAX;
+  return count < max;
+}
+
+/** Ta sama normalizacja co na froncie (src/entry/mode.ts): trim + wielkie litery. */
+function normalizeEventCode(c) {
+  return String(c == null ? "" : c).trim().toUpperCase();
+}
+
+/** Zdjęcia: kod istniejącego zaproszenia LUB kod wydarzenia (niepusty). */
+function photoAccessOk(code, eventCode, invitationExists) {
+  var c = normalizeEventCode(code);
+  if (!c) return false;
+  if (invitationExists) return true;
+  var e = normalizeEventCode(eventCode);
+  return e !== "" && c === e;
+}
+
+/** <RRRRMMDD-GGMMSS UTC>_<autor>.jpg ; autor tylko [\p{L}0-9 _-], max 40 znaków. */
+function photoFileName(now, author) {
+  var stamp = now.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+  var a = String(author == null ? "" : author)
+    .replace(/[^\p{L}0-9 _-]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_PHOTO_AUTHOR)
+    .trim();
+  return stamp + "_" + (a || "gosc") + ".jpg";
+}
+
+/** Czysta, znormalizowana kopia odpowiedzi (tylko znane pola; bez gości = brak dodatków). */
+function normalizeResponse(r, inv) {
+  var anyPresent = inv.people.some(function (p) {
+    return r.attendance[p.id] === true;
+  });
+  var attendance = {};
+  inv.people.forEach(function (p) {
+    attendance[p.id] = r.attendance[p.id] === true;
+  });
+  var companion = anyPresent && inv.plusOne && r.companion && String(r.companion).trim() ? String(r.companion).trim() : null;
+  var bus = null;
+  if (r.bus) {
+    bus = r.bus.wanted && anyPresent
+      ? { wanted: true, seats: r.bus.seats, stop: r.bus.stop ? String(r.bus.stop) : null }
+      : { wanted: false, seats: 0, stop: null };
+  }
+  var lodging = null;
+  if (r.lodging) {
+    lodging = r.lodging.wanted && anyPresent
+      ? { wanted: true, persons: r.lodging.persons, notes: r.lodging.notes ? String(r.lodging.notes) : "" }
+      : { wanted: false, persons: 0, notes: "" };
+  }
+  return { attendance: attendance, companion: companion, bus: bus, lodging: lodging, notes: r.notes ? String(r.notes) : "" };
+}
+
+/** Data w strefie Europe/Warsaw jako YYYY-MM-DD. */
+function warsawDate(now) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Warsaw",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+/** deadline = "YYYY-MM-DD" włącznie do 23:59 czasu warszawskiego; pusty = brak terminu. */
+function deadlinePassed(deadline, now, formatWarsawDate) {
+  var d = String(deadline || "").trim();
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  var today = (formatWarsawDate || warsawDate)(now);
+  return today > d;
+}
+
+// ---- Panel administratora ----
+
+var MIN_ADMIN_PASSWORD = 12;
+var ADMIN_TOKEN_TTL_MS = 14 * 24 * 3600 * 1000;
+var ADMIN_HASH_ITERATIONS = 2000;
+var ADMIN_LOGIN_MAX_FAILS = 5;
+var ADMIN_LOGIN_WINDOW_SEC = 900;
+var COL_DELETED = "Usunięte";
+var MAX_ADMIN_PASSWORD = 200;
+
+/**
+ * Wspólna reguła hasła panelu (Setup.setAdminPassword i logowanie): min. 12, max. 200 znaków, nie same białe znaki.
+ * Hasło NIE jest przycinane (trim) nigdzie — dokładnie to, co wpisano, jest haszowane.
+ * Zwraca polski komunikat albo null.
+ */
+function validateAdminPassword(pw) {
+  if (typeof pw !== "string") return "Hasło musi być tekstem";
+  if (pw.trim() === "") return "Hasło nie może składać się z samych spacji";
+  if (pw.length < MIN_ADMIN_PASSWORD) return "Hasło jest za krótkie (min. " + MIN_ADMIN_PASSWORD + " znaków)";
+  if (pw.length > MAX_ADMIN_PASSWORD) return "Hasło jest za długie (max. " + MAX_ADMIN_PASSWORD + " znaków)";
+  return null;
+}
+
+/** Iterowany, solony SHA-256: h = sha256Hex(h + salt + password). sha256Hex wstrzyknięte (Utilities / node:crypto). */
+function hashPassword(password, salt, sha256Hex) {
+  var h = "";
+  for (var i = 0; i < ADMIN_HASH_ITERATIONS; i++) h = sha256Hex(h + String(salt) + String(password));
+  return h;
+}
+
+/** Porównanie w stałym czasie (długość nie jest tajna). */
+function safeEqual(a, b) {
+  a = String(a == null ? "" : a);
+  b = String(b == null ? "" : b);
+  var diff = a.length ^ b.length;
+  var n = Math.max(a.length, b.length);
+  for (var i = 0; i < n; i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
+function makeToken(expiresAt, secret, hmacHex) {
+  return String(expiresAt) + "." + hmacHex(String(expiresAt), secret);
+}
+
+function verifyToken(token, now, secret, hmacHex) {
+  if (typeof token !== "string" || !secret) return false;
+  var m = /^(\d{1,15})\.([0-9a-f]{64})$/.exec(token);
+  if (!m) return false;
+  var good = safeEqual(m[2], hmacHex(m[1], secret));
+  return good && Number(m[1]) > now;
+}
+
+/** failedCount = nieudane logowania w oknie (przed bieżącą próbą). */
+function loginAllowed(failedCount) {
+  return failedCount < ADMIN_LOGIN_MAX_FAILS;
+}
+
+/** Zwraca polski komunikat błędu albo null. */
+function validateInvitationInput(x) {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return "Nieprawidłowe zaproszenie";
+  if (x.code != null && typeof x.code !== "string") return "Nieprawidłowy kod";
+  if (typeof x.envelopeName !== "string" || x.envelopeName.trim() === "") return "Podaj nazwę na kopercie";
+  if (x.envelopeName.length > MAX_NAME) return "Za długa nazwa na kopercie";
+  if (!Array.isArray(x.slots) || x.slots.length !== MAX_PEOPLE) return "Zaproszenie musi mieć " + MAX_PEOPLE + " pól osób";
+  var any = false;
+  for (var i = 0; i < x.slots.length; i++) {
+    if (typeof x.slots[i] !== "string") return "Nieprawidłowe imię osoby " + (i + 1);
+    if (x.slots[i].length > MAX_NAME) return "Za długie imię osoby " + (i + 1);
+    if (x.slots[i].trim() !== "") any = true;
+  }
+  if (!any) return "Dodaj co najmniej jedną osobę";
+  if (typeof x.plusOne !== "boolean" || typeof x.bus !== "boolean" || typeof x.lodging !== "boolean") {
+    return "Osoba towarzysząca, autobus i nocleg muszą być tak/nie";
+  }
+  if (x.notes != null && (typeof x.notes !== "string" || x.notes.length > MAX_NOTES)) return "Nieprawidłowe notatki";
+  return null;
+}
+
+/** Mapa nagłówek -> wartość komórki, tylko kolumny panelu (bez Kod, Link, Usunięte). Osoba n = slots[n-1] (sloty nie przesuwają się). */
+function adminCells(input) {
+  var cells = { "Na kopercie": safeCell(String(input.envelopeName).trim()) };
+  for (var n = 1; n <= MAX_PEOPLE; n++) cells["Osoba " + n] = safeCell(String(input.slots[n - 1] || "").trim());
+  cells["+1"] = input.plusOne ? "TAK" : "NIE";
+  cells["Autobus"] = input.bus ? "TAK" : "NIE";
+  cells["Nocleg"] = input.lodging ? "TAK" : "NIE";
+  cells["Notatki"] = safeCell(input.notes);
+  return cells;
+}
+
+function isDeletedRow(row) {
+  var v = row[COL_DELETED];
+  return v != null && String(v).trim() !== "";
+}
+
+function rowToAdminInvitation(row, latest) {
+  var slots = [];
+  for (var n = 1; n <= MAX_PEOPLE; n++) slots.push(String(row["Osoba " + n] == null ? "" : row["Osoba " + n]).trim());
+  return {
+    code: String(row["Kod"] == null ? "" : row["Kod"]).trim(),
+    envelopeName: String(row["Na kopercie"] == null ? "" : row["Na kopercie"]).trim(),
+    slots: slots,
+    plusOne: parseFlag(row["+1"]),
+    bus: parseFlag(row["Autobus"]),
+    lodging: parseFlag(row["Nocleg"]),
+    notes: String(row["Notatki"] == null ? "" : row["Notatki"]),
+    response: latest ? latest.response : null,
+    respondedAt: latest ? latest.submittedAt : null,
+  };
+}
+
+/** Formuła kolumny Link (wspólna dla menu arkusza i panelu). */
+function linkFormula(siteUrl, codeColLetter, rowNo) {
+  return '="' + siteUrl + '/?z="&' + codeColLetter + rowNo;
+}
+
+function columnLetter(index1) {
+  var s = "";
+  for (var n = index1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+}
+
+if (typeof module !== "undefined") {
+  module.exports = {
+    parseFlag: parseFlag,
+    generateCode: generateCode,
+    rowToInvitation: rowToInvitation,
+    responseToRow: responseToRow,
+    safeCell: safeCell,
+    validateResponse: validateResponse,
+    rateLimitOk: rateLimitOk,
+    photoRateLimitOk: photoRateLimitOk,
+    rateBucketKey: rateBucketKey,
+    photoAccessOk: photoAccessOk,
+    photoFileName: photoFileName,
+    MAX_PHOTO_BASE64: MAX_PHOTO_BASE64,
+    deadlinePassed: deadlinePassed,
+    normalizeResponse: normalizeResponse,
+    warsawDate: warsawDate,
+    RATE_LIMIT_WINDOW_SEC: RATE_LIMIT_WINDOW_SEC,
+    validateAdminPassword: validateAdminPassword,
+    MAX_ADMIN_PASSWORD: MAX_ADMIN_PASSWORD,
+    hashPassword: hashPassword,
+    safeEqual: safeEqual,
+    makeToken: makeToken,
+    verifyToken: verifyToken,
+    loginAllowed: loginAllowed,
+    validateInvitationInput: validateInvitationInput,
+    adminCells: adminCells,
+    isDeletedRow: isDeletedRow,
+    rowToAdminInvitation: rowToAdminInvitation,
+    linkFormula: linkFormula,
+    columnLetter: columnLetter,
+    MIN_ADMIN_PASSWORD: MIN_ADMIN_PASSWORD,
+    ADMIN_TOKEN_TTL_MS: ADMIN_TOKEN_TTL_MS,
+    ADMIN_HASH_ITERATIONS: ADMIN_HASH_ITERATIONS,
+    ADMIN_LOGIN_WINDOW_SEC: ADMIN_LOGIN_WINDOW_SEC,
+    ADMIN_LOGIN_MAX_FAILS: ADMIN_LOGIN_MAX_FAILS,
+    COL_DELETED: COL_DELETED,
+  };
+}

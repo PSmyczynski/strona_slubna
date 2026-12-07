@@ -1,0 +1,40 @@
+import type { AdminInvitation } from "./types";
+import { invitationStatus, personCount, personsWith } from "./summary";
+import { inviteLink } from "./links";
+import { fmtDate } from "./dom";
+import { t } from "./copy";
+
+export const CSV_HEADER = [
+  "Kod", "Na kopercie", "Osoby", "Status", "Będą", "Nie będą", "Osoba towarzysząca", "Autobus", "Miejsca",
+  "Przystanek", "Nocleg", "Osoby nocleg", "Uwagi nocleg", "Uwagi", "Data odpowiedzi", "Link",
+];
+
+/** Pole CSV (Excel PL: średnik). Początek =,+,-,@ neutralizujemy apostrofem (wstrzyknięcie formuł z danych gości). */
+function field(v: string | number): string {
+  let s = String(v);
+  if (/^([=@\t\r]|[+-](?![\d\s()./-]*$))/.test(s)) s = `'${s}`;
+  return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** CSV dla polskiego Excela: BOM, średniki, CRLF. `base` — adres strony do kolumny „Link”. */
+export function toCsv(invs: AdminInvitation[], opts: { base?: string } = {}): string {
+  const yn = (b: boolean) => (b ? "Tak" : "Nie");
+  const rows = invs.map((i) => {
+    const r = i.response;
+    return [
+      i.code, i.envelopeName, personCount(i), t.guests.status[invitationStatus(i)],
+      personsWith(i, true).join(", "), personsWith(i, false).join(", "),
+      r?.companion?.trim() ?? "",
+      r ? yn(!!r.bus?.wanted) : "",
+      r?.bus?.wanted ? r.bus.seats : "",
+      r?.bus?.wanted ? (r.bus.stop ?? "") : "",
+      r ? yn(!!r.lodging?.wanted) : "",
+      r?.lodging?.wanted ? r.lodging.persons : "",
+      r?.lodging?.wanted ? r.lodging.notes : "",
+      r?.notes ?? "",
+      i.respondedAt ? fmtDate(i.respondedAt) : "",
+      opts.base ? inviteLink(opts.base, i.code) : "",
+    ].map(field).join(";");
+  });
+  return "﻿" + [CSV_HEADER.map(field).join(";"), ...rows].join("\r\n");
+}

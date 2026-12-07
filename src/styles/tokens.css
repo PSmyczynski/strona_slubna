@@ -1,0 +1,15 @@
+/* Tokeny wyglądu — makieta „Burgund v2” (design/mockups/burgund.html). */
+:root {
+  --color-wine: #5e1520;
+  --color-wine-deep: #3d0a12;
+  --color-wine-soft: #7a2430;
+  --color-ivory: #f3ebdd;
+  --color-ivory-shade: #e2d3bb;
+  --color-ink: #4a0e17;
+  --color-gold: #c2a06a;
+  --color-night: #1a0307;
+
+  --font-caps: "Italiana", "Cormorant Garamond", Georgia, serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-script: "Great Vibes", cursive;
+}

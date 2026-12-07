@@ -1,0 +1,48 @@
+@import "@fontsource/italiana/400.css";
+@import "@fontsource/cormorant-garamond/400.css";
+@import "@fontsource/cormorant-garamond/500.css";
+@import "@fontsource/cormorant-garamond/600.css";
+@import "@fontsource/cormorant-garamond/400-italic.css";
+@import "@fontsource/cormorant-garamond/500-italic.css";
+@import "@fontsource/great-vibes/400.css";
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scrollbar-gutter: stable;
+  background: var(--color-night);
+}
+
+body {
+  min-height: 100svh;
+  background: var(--color-wine);
+  color: var(--color-ivory);
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+.caps {
+  font-family: var(--font-caps);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+
+.script {
+  font-family: var(--font-script);
+  color: var(--color-gold);
+}

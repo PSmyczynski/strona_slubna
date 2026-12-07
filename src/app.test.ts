@@ -1,0 +1,348 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "./api/types";
+import type { Api, Invitation } from "./api/types";
+import type { WeddingConfig } from "./config/types";
+import { copy, galleryCopy } from "./copy";
+import { startApp } from "./app";
+import { weddingStart } from "./page/countdown";
+import { renderPage } from "./page/render";
+
+/** Moduły RSVP i galerii — prawdziwe, chyba że test każe im rzucić przy montażu. */
+const broken = vi.hoisted(() => ({ rsvp: false, gallery: false }));
+vi.mock("./rsvp/form", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./rsvp/form")>();
+  return {
+    ...real,
+    mountRsvp: (...a: Parameters<typeof real.mountRsvp>) => {
+      if (broken.rsvp) throw new Error("test: mountRsvp");
+      real.mountRsvp(...a);
+    },
+  };
+});
+vi.mock("./gallery/gallery", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./gallery/gallery")>();
+  return {
+    ...real,
+    mountGallery: (...a: Parameters<typeof real.mountGallery>) => {
+      if (broken.gallery) throw new Error("test: mountGallery");
+      real.mountGallery(...a);
+    },
+  };
+});
+
+const config: WeddingConfig = {
+  couple: { bride: "Natalia Paluch", groom: "Piotr Smyczyński", initials: "N & P" },
+  date: "2028-08-18",
+  rsvpDeadline: "2028-06-30",
+  ceremony: { name: "Kościół pw. św. Anny", address: "Kąty Wrocławskie", time: "15:00", lat: 51.03, lng: 16.77 },
+  reception: { name: "Sarah", address: "Kuklice", time: "17:00", lat: 50.9558957, lng: 16.9459974 },
+  schedule: [{ time: "15:00", label: "Ślub w kościele" }],
+  bus: { info: "Autobus spod kościoła na salę", stops: ["Wrocław, Dworzec Główny"] },
+  lodging: { info: "Pokoje w Sarah" },
+  gifts: { text: "Zamiast kwiatów — wino" },
+  gallery: { visibleFrom: null },
+  contact: [{ name: "Natalia", phone: "+48 600 000 000" }],
+  apiUrl: null,
+  siteUrl: null,
+};
+
+const anna: Invitation = {
+  code: "K7M2PQX",
+  envelopeName: "Kochani Anna i Marek",
+  people: [
+    { id: "p1", name: "Anna" },
+    { id: "p2", name: "Marek" },
+  ],
+  plusOne: false,
+  bus: false,
+  lodging: true,
+  response: null,
+};
+
+function fakeApi(getInvitation: Api["getInvitation"]): Api & { getInvitation: ReturnType<typeof vi.fn> } {
+  return {
+    getInvitation: vi.fn(getInvitation),
+    submitRsvp: vi.fn(async () => ({ ok: true as const, submittedAt: "2027-01-01T00:00:00Z" })),
+    listPhotos: vi.fn(async () => []),
+    uploadPhoto: vi.fn(async () => {
+      throw new ApiError("server");
+    }),
+  } as Api & { getInvitation: ReturnType<typeof vi.fn> };
+}
+
+const now = () => new Date(2027, 0, 10, 12);
+const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+async function waitFor<T>(fn: () => T | null | undefined | false, ms = 3000): Promise<T> {
+  const t0 = Date.now();
+  for (;;) {
+    const v = fn();
+    if (v) return v;
+    if (Date.now() - t0 > ms) throw new Error("waitFor: timeout");
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+const seal = (root: HTMLElement) =>
+  waitFor(() => root.querySelector<HTMLButtonElement>('.env-stage button[aria-label="Otwórz zaproszenie"]'));
+
+/** Sekcje widoczne dla gościa (bez atrybutu hidden), w kolejności w DOM. */
+const visible = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLElement>("[data-section]")].filter((s) => !s.closest("[hidden]")).map((s) => s.dataset.section);
+
+const robots = () => document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content ?? null;
+
+let root: HTMLElement;
+/** zatrzymuje licznik stron z poprzedniego testu */
+let teardown: AbortController;
+
+beforeEach(() => {
+  document.body.innerHTML = "";
+  document.head.querySelectorAll('meta[name="robots"]').forEach((m) => m.remove());
+  document.documentElement.className = "";
+  localStorage.clear();
+  root = document.createElement("div");
+  document.body.append(root);
+  teardown = new AbortController();
+  broken.rsvp = broken.gallery = false;
+});
+afterEach(() => {
+  teardown.abort();
+  vi.restoreAllMocks();
+});
+
+describe("startApp", () => {
+  it("?z=K7M2PQX → koperta z imionami, po otwarciu „Kochani” + nazwa z atrapy i formularz RSVP", async () => {
+    const api = fakeApi(async () => anna);
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now });
+    const button = await seal(root);
+    expect(text(root.querySelector(".env-stage"))).toContain("Anna i Marek");
+    button.click();
+    await done;
+    expect(root.querySelector(".env-stage")).toBeNull();
+    expect(api.getInvitation).toHaveBeenCalledWith("K7M2PQX");
+    expect(text(root.querySelector("[data-section=welcome]"))).toContain("Kochani Anna i Marek");
+    expect(root.querySelector("[data-section=rsvp] form")).not.toBeNull();
+    // autobus: zaproszenie bez autobusu → sekcji nie ma; nocleg: jest
+    expect(visible(root)).not.toContain("bus");
+    expect(visible(root)).toContain("lodging");
+    expect(visible(root)).toContain("gallery");
+  });
+
+  it('search="" → komunikat o kodzie QR, bez formularza i bez galerii', async () => {
+    const api = fakeApi(async () => anna);
+    const done = startApp({ signal: teardown.signal, root, search: "", config, api, now });
+    (await seal(root)).click();
+    await done;
+    expect(text(root.querySelector("[data-section=rsvp]"))).toContain(copy.publicRsvp);
+    expect(root.querySelector("form")).toBeNull();
+    expect(visible(root)).not.toContain("gallery");
+    expect(api.getInvitation).not.toHaveBeenCalled();
+  });
+
+  it("?z=ZZZZZZZ (atrapa zwraca null) → „Nie znaleźliśmy zaproszenia…”, koperta ogólna", async () => {
+    const api = fakeApi(async () => null);
+    const done = startApp({ signal: teardown.signal, root, search: "?z=ZZZZZZZ", config, api, now });
+    await seal(root);
+    expect(text(root.querySelector(".env-stage"))).toContain(copy.envelope.publicGreeting.script);
+    root.querySelector<HTMLButtonElement>('.env-stage button[aria-label="Otwórz zaproszenie"]')!.click();
+    await done;
+    expect(text(root.querySelector("[data-section=rsvp]"))).toContain(copy.unknownCode);
+    expect(root.querySelector("form")).toBeNull();
+    expect(visible(root)).not.toContain("gallery");
+  });
+
+  it("?z=ABC → ten sam komunikat, bez pytania API", async () => {
+    const api = fakeApi(async () => anna);
+    const done = startApp({ signal: teardown.signal, root, search: "?z=ABC", config, api, now });
+    (await seal(root)).click();
+    await done;
+    expect(text(root.querySelector("[data-section=rsvp]"))).toContain(copy.unknownCode);
+    expect(root.querySelector("form")).toBeNull();
+    expect(api.getInvitation).not.toHaveBeenCalled();
+  });
+
+  it('API rzuca ApiError("network") → koperta ogólna, sekcje z configu widoczne, w RSVP copy.apiDown', async () => {
+    const api = fakeApi(async () => {
+      throw new ApiError("network");
+    });
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now });
+    await seal(root);
+    const stage = text(root.querySelector(".env-stage"));
+    expect(stage).toContain(copy.envelope.publicGreeting.script);
+    expect(stage).toContain(copy.envelope.publicGreeting.caps);
+    root.querySelector<HTMLButtonElement>('.env-stage button[aria-label="Otwórz zaproszenie"]')!.click();
+    await done;
+    expect(visible(root)).toEqual(["welcome", "ceremony", "reception", "schedule", "bus", "lodging", "rsvp", "gifts", "contact"]);
+    expect(text(root.querySelector("[data-section=rsvp]"))).toContain(copy.apiDown);
+    expect(root.querySelector("form")).toBeNull();
+    expect(text(root.querySelector("[data-section=ceremony]"))).toContain("Kościół pw. św. Anny");
+  });
+
+  it("API wolniejsze niż limit oczekiwania → koperta ogólna od razu, RSVP „wczytuje”, formularz po odpowiedzi", async () => {
+    let answer!: (i: Invitation) => void;
+    const api = fakeApi(() => new Promise<Invitation>((r) => (answer = r)));
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now, inviteWaitMs: 20 });
+    await seal(root);
+    expect(text(root.querySelector(".env-stage"))).toContain(copy.envelope.publicGreeting.script);
+    expect(text(root.querySelector("[data-section=rsvp]"))).toContain(copy.page.rsvpLoading);
+    root.querySelector<HTMLButtonElement>('.env-stage button[aria-label="Otwórz zaproszenie"]')!.click();
+    await done;
+    expect(root.querySelector("form")).toBeNull();
+    answer(anna);
+    await waitFor(() => root.querySelector("[data-section=rsvp] form"));
+    expect(text(root.querySelector("[data-section=welcome]"))).toContain("Kochani Anna i Marek");
+    expect(visible(root)).toContain("gallery");
+  });
+
+  it("apiDown → „Spróbuj ponownie” pyta API jeszcze raz i pokazuje formularz; komunikat w regionie status, fokus zostaje w sekcji", async () => {
+    let fail = true;
+    let answer: ((i: Invitation) => void) | null = null;
+    const api = fakeApi(() => (fail ? Promise.reject(new ApiError("network")) : new Promise<Invitation>((r) => (answer = r))));
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now });
+    (await seal(root)).click();
+    await done;
+    const rsvp = root.querySelector<HTMLElement>("[data-section=rsvp]")!;
+    const status = rsvp.querySelector('[role="status"]')!;
+    expect(text(status)).toBe(copy.apiDown);
+
+    fail = false;
+    const retry = rsvp.querySelector<HTMLButtonElement>("button")!;
+    retry.focus();
+    retry.click();
+    // ten sam region status (czytnik ogłasza zmianę), przycisk zniknął — fokus na nagłówku karty, nie na <body>
+    expect(status.isConnected).toBe(true);
+    expect(text(status)).toBe(copy.page.rsvpLoading);
+    expect(retry.isConnected).toBe(false);
+    expect(document.activeElement).toBe(rsvp.querySelector("h2"));
+
+    (await waitFor(() => answer))(anna);
+    await waitFor(() => rsvp.querySelector("form"));
+    expect(api.getInvitation).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(rsvp.querySelector(".rsvp-card h2"));
+  });
+
+  it("mountRsvp rzuca → koperta i tak się otwiera, sekcje się pojawiają, w RSVP komunikat zamiast formularza", async () => {
+    broken.rsvp = true;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const api = fakeApi(async () => anna);
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now });
+    const button = await seal(root);
+    expect(text(root.querySelector(".env-stage"))).toContain("Anna i Marek");
+    expect(root.querySelectorAll("main .rv:not(.in)").length).toBeGreaterThan(0);
+    button.click();
+    await done;
+    expect(root.querySelectorAll("main .rv:not(.in)")).toHaveLength(0);   // pojawianie się sekcji ruszyło
+    expect(text(root.querySelector("[data-section=rsvp]"))).toContain(copy.apiDown);
+    expect(root.querySelector("form")).toBeNull();
+    expect(text(root.querySelector("[data-section=welcome]"))).toContain("Kochani Anna i Marek");
+    expect(error).toHaveBeenCalled();
+  });
+
+  it("mountRsvp rzuca po otwarciu koperty (wolne API) → komunikat w RSVP, bez odrzuconej obietnicy", async () => {
+    broken.rsvp = true;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    let answer!: (i: Invitation) => void;
+    const api = fakeApi(() => new Promise<Invitation>((r) => (answer = r)));
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now, inviteWaitMs: 20 });
+    (await seal(root)).click();
+    await done;
+    answer(anna);
+    await waitFor(() => text(root.querySelector("[data-section=rsvp]")).includes(copy.apiDown));
+    expect(text(root.querySelector("[data-section=welcome]"))).toContain("Kochani Anna i Marek");
+    expect(error).toHaveBeenCalled();
+  });
+
+  it("mountGallery rzuca → w galerii komunikat, formularz RSVP zostaje", async () => {
+    broken.gallery = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const api = fakeApi(async () => anna);
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now });
+    (await seal(root)).click();
+    await done;
+    expect(text(root.querySelector("[data-section=gallery]"))).toContain(galleryCopy.loadError);
+    expect(root.querySelector("[data-section=rsvp] form")).not.toBeNull();
+  });
+
+  it("nieoczekiwany błąd przy pokazywaniu zaproszenia → komunikat z „Spróbuj ponownie”, koperta i tak się otwiera", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const api = fakeApi(async () => ({ ...anna, people: undefined as unknown as Invitation["people"] }));
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now });
+    (await seal(root)).click();
+    await done;
+    expect(text(root.querySelector("[data-section=rsvp]"))).toContain(copy.apiDown);
+    expect(root.querySelector("[data-section=rsvp] button")).not.toBeNull();
+    expect(root.querySelectorAll("main .rv:not(.in)")).toHaveLength(0);
+  });
+
+  it("?g=WESELE28 → bez koperty, tylko powitanie i galeria", async () => {
+    const api = fakeApi(async () => anna);
+    await startApp({ signal: teardown.signal, root, search: "?g=WESELE28", config, api, now });
+    expect(root.querySelector(".env-stage")).toBeNull();
+    expect(visible(root)).toEqual(["welcome", "gallery"]);
+    expect(text(root.querySelector("[data-section=gallery]"))).toContain("Wasze zdjęcia");
+    expect(api.listPhotos).toHaveBeenCalledWith("WESELE28");
+    expect(api.getInvitation).not.toHaveBeenCalled();
+  });
+
+  it("meta robots noindex tylko dla wejść ?z= i ?g=", async () => {
+    const api = fakeApi(async () => anna);
+    await startApp({ signal: teardown.signal, root, search: "?g=WESELE28", config, api, now });
+    expect(robots()).toBe("noindex");
+
+    document.head.querySelectorAll('meta[name="robots"]').forEach((m) => m.remove());
+    root.replaceChildren();
+    const pub = startApp({ signal: teardown.signal, root, search: "", config, api, now });
+    (await seal(root)).click();
+    await pub;
+    expect(robots()).toBeNull();
+
+    root.replaceChildren();
+    const bad = startApp({ signal: teardown.signal, root, search: "?z=ABC", config, api, now });
+    (await seal(root)).click();
+    await bad;
+    expect(robots()).toBe("noindex");
+  });
+
+  it("jedno h1 (pierwszy ekran), sekcje z nagłówkami h2, link do map bez iframe", async () => {
+    const api = fakeApi(async () => anna);
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now });
+    (await seal(root)).click();
+    await done;
+    expect(root.querySelectorAll("h1")).toHaveLength(1);
+    expect(root.querySelector("[data-section=welcome] h1")).not.toBeNull();
+    for (const id of ["ceremony", "reception", "schedule", "lodging", "gifts", "contact"]) {
+      expect(root.querySelector(`[data-section=${id}] h2`), id).not.toBeNull();
+    }
+    for (const id of ["ceremony", "reception", "schedule", "lodging", "rsvp", "gifts", "contact"]) {
+      const label = root.querySelector(`[data-section=${id}]`)!.getAttribute("aria-labelledby");
+      expect(label && text(document.getElementById(label)), id).toBeTruthy();
+    }
+    expect(text(document.getElementById("rsvp-h"))).toBe(copy.rsvp.title);
+    expect(root.querySelector("iframe")).toBeNull();
+    const maps = [...root.querySelectorAll<HTMLAnchorElement>("a[href*='google.com/maps']")].map((a) => a.href);
+    expect(maps).toContain("https://www.google.com/maps/search/?api=1&query=50.9558957,16.9459974");
+    expect(root.querySelector("main")).not.toBeNull();
+    expect(root.querySelector("footer")).not.toBeNull();
+  });
+});
+
+describe("pas z odliczaniem", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("znika, gdy ślub się zacznie, a licznik staje", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(weddingStart(config).getTime() - 1500);
+    renderPage(root, { config, event: false, now: () => new Date(), reducedMotion: true, signal: teardown.signal });
+    const band = root.querySelector<HTMLElement>("[data-part=countdown]")!;
+    const seconds = () => band.querySelectorAll(".count__u b")[3].textContent;
+    expect(band.hidden).toBe(false);
+    expect(seconds()).toBe("01");
+    vi.advanceTimersByTime(1000);
+    expect(band.hidden).toBe(false);
+    expect(seconds()).toBe("00");
+    vi.advanceTimersByTime(600);
+    expect(band.hidden).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

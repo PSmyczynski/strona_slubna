@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Natalia &amp; Piotr — makieta wieczorna, odsłona 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400&family=Manrope:wght@300;400;500&family=Mrs+Saint+Delafield&display=swap" rel="stylesheet">
+<style>
+  /* Odsłona 2 — „Żyrandol”: Bodoni Moda + Manrope + Mrs Saint Delafield,
+     pieczęć-rozeta ze złotym otokiem (unosi się w całości), ornament żyrandola, wiele drobnych płomieni + odbicie w posadzce. */
+  :root {
+    --bg: #160E0B;          /* głęboki brąz prawie czarny (posadzka, kute żyrandole) */
+    --bg-raised: #221510;   /* jaśniejsza warstwa sekcji */
+    --brick: #8F3A27;       /* cegła sklepień */
+    --brick-deep: #5E2317;  /* cień wosku */
+    --gold: #D2AE62;        /* stare złoto kolumn */
+    --gold-dim: #7F6436;
+    --paper: #F4EBDA;       /* kremowy papier koperty/karty */
+    --paper-shade: #E0D0B2;
+    --ink: #2E1C13;         /* atrament na papierze */
+    --text: #EFE2CB;        /* tekst na ciemnym tle */
+    --text-muted: #B3A086;
+    --glow: 255, 190, 110;  /* barwa płomienia (rgb) */
+
+    --serif: "Bodoni Moda", "Didot", "Georgia", serif;
+    --sans: "Manrope", "Segoe UI", sans-serif;
+    --script: "Mrs Saint Delafield", cursive;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); }
+  body {
+    font-family: var(--sans);
+    font-weight: 300;
+    font-size: 17px;
+    line-height: 1.6;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--gold); }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 2px; }
+  [tabindex="-1"]:focus { outline: none; }
+
+  /* ---------- Ekran koperty ---------- */
+  .stage {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2.2rem;
+    padding: 2rem 1.25rem;
+    background:
+      radial-gradient(ellipse 60% 30% at 50% 16%, rgba(var(--glow), .14), transparent 70%),
+      /* odbicie światła w ciemnej, błyszczącej posadzce */
+      radial-gradient(ellipse 55% 7% at 50% 86%, rgba(var(--glow), .16), transparent 70%),
+      linear-gradient(180deg, var(--bg) 0%, #1D120E 70%, #0F0907 100%);
+    z-index: 10;
+    transition: opacity .8s ease;
+  }
+  .stage::before { /* płomienie świec żyrandola, każdy migocze osobno */
+    content: ""; position: absolute; left: 0; right: 0; top: 7%; height: 70px;
+    background:
+      radial-gradient(circle at 18% 60%, rgba(var(--glow), .55) 0 2px, rgba(var(--glow), .14) 4px, transparent 22px),
+      radial-gradient(circle at 34% 40%, rgba(var(--glow), .6) 0 2px, rgba(var(--glow), .14) 4px, transparent 22px),
+      radial-gradient(circle at 50% 30%, rgba(var(--glow), .7) 0 2.5px, rgba(var(--glow), .16) 5px, transparent 26px),
+      radial-gradient(circle at 66% 40%, rgba(var(--glow), .6) 0 2px, rgba(var(--glow), .14) 4px, transparent 22px),
+      radial-gradient(circle at 82% 60%, rgba(var(--glow), .55) 0 2px, rgba(var(--glow), .14) 4px, transparent 22px);
+    pointer-events: none;
+    animation: flicker 3.2s ease-in-out infinite;
+  }
+  .stage::after { /* drugi rząd płomieni, przesunięty w fazie */
+    content: ""; position: absolute; left: 0; right: 0; top: 7%; height: 70px;
+    background:
+      radial-gradient(circle at 26% 52%, rgba(var(--glow), .45) 0 1.5px, transparent 16px),
+      radial-gradient(circle at 42% 34%, rgba(var(--glow), .45) 0 1.5px, transparent 16px),
+      radial-gradient(circle at 58% 34%, rgba(var(--glow), .45) 0 1.5px, transparent 16px),
+      radial-gradient(circle at 74% 52%, rgba(var(--glow), .45) 0 1.5px, transparent 16px);
+    pointer-events: none;
+    animation: flicker 2.6s ease-in-out -1.1s infinite;
+  }
+  .stage.is-gone { opacity: 0; pointer-events: none; }
+  .stage.is-opening .open-btn, .stage.is-opening .stage-hint { opacity: 0; transition: opacity .4s ease; }
+  .stage-hint {
+    font-family: var(--serif); font-style: italic;
+    color: var(--text-muted); font-size: 1.05rem; text-align: center;
+  }
+
+  .envelope {
+    position: relative;
+    width: min(330px, 86vw);
+    aspect-ratio: 1.5;
+    perspective: 1200px;
+    filter: drop-shadow(0 18px 30px rgba(0,0,0,.55)) drop-shadow(0 0 40px rgba(var(--glow), .18));
+  }
+  .env-back, .env-pocket, .env-flap, .card { position: absolute; }
+  .env-back {
+    inset: 0; background: var(--paper-shade); border-radius: 4px;
+  }
+  .card {
+    left: 6%; right: 6%; top: 6%; height: 88%;
+    background: var(--paper);
+    border-radius: 2px;
+    color: var(--ink);
+    text-align: center;
+    padding: 1.1rem .8rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem;
+    z-index: 2;
+    transform: translateY(0);
+    box-shadow: inset 0 0 0 1px rgba(140,110,61,.35), inset 0 0 0 5px var(--paper), inset 0 0 0 6px rgba(140,110,61,.25);
+  }
+  .card .c-greet { font-family: var(--script); font-size: 1.6rem; line-height: 1; color: var(--brick-deep); }
+  .card .c-small { font-family: var(--serif); font-style: italic; font-size: .85rem; }
+  .card .c-names { font-family: var(--serif); font-size: 1.45rem; line-height: 1.2; color: var(--ink); margin: .15rem 0; }
+  .card .c-date { font-family: var(--sans); font-size: .85rem; letter-spacing: .12em; font-weight: 500; color: var(--brick-deep); }
+  .env-pocket {
+    inset: 0; z-index: 3;
+    background: var(--paper);
+    clip-path: polygon(0 0, 50% 46%, 100% 0, 100% 100%, 0 100%);
+    border-radius: 4px;
+    background-image:
+      linear-gradient(to top right, transparent 49.6%, rgba(140,110,61,.22) 50%, transparent 50.4%),
+      linear-gradient(to top left, transparent 49.6%, rgba(140,110,61,.22) 50%, transparent 50.4%);
+    background-size: 50% 100%, 50% 100%;
+    background-position: left bottom, right bottom;
+    background-repeat: no-repeat;
+    background-color: var(--paper);
+  }
+  .addressee {
+    position: absolute; left: 0; right: 0; bottom: 6%;
+    text-align: center; z-index: 4;
+    font-family: var(--script); font-size: 2.1rem; line-height: 1; color: var(--ink);
+    transition: opacity .4s ease;
+  }
+  .env-flap {
+    left: 0; right: 0; top: 0; height: 52%;
+    z-index: 5;
+    transform-origin: 50% 0;
+    transform-style: preserve-3d;
+    transition: transform .8s cubic-bezier(.5,.05,.3,1);
+  }
+  .env-flap::before, .env-flap::after {
+    content: ""; position: absolute; inset: 0;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    backface-visibility: hidden;
+  }
+  .env-flap::before { background: linear-gradient(180deg, #F6EDDA, var(--paper)); }
+  /* wewnętrzna strona klapki: po obrocie rodzica wierzchołek ma wskazywać w górę */
+  .env-flap::after  { background: linear-gradient(0deg, #E6D6B5, var(--paper-shade)); transform: rotateX(180deg); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+  /* pieczęć */
+  .seal {
+    position: absolute; left: 50%; top: 50%;
+    width: 78px; height: 78px; margin: -39px 0 0 -39px;
+    z-index: 6;
+    border: 0; background: none; cursor: pointer;
+  }
+  .seal-half {
+    position: absolute; inset: 0;
+    transition: transform .55s cubic-bezier(.3,.1,.3,1), opacity .55s ease;
+  }
+  /* w tej odsłonie pieczęć nie pęka, tylko odkleja się i unosi w całości */
+  .seal-half.r { display: none; }
+  .seal svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
+
+  /* sekwencja otwarcia (≤ 3,5 s) */
+  .envelope.opening .seal-half.l { transform: translateY(-58px) rotate(-16deg) scale(1.12); opacity: 0; }
+  .envelope.opening .addressee { opacity: 0; }
+  .envelope.opening .env-flap { transform: rotateX(180deg); transition-delay: .45s; }
+  .envelope.flap-back .env-flap { z-index: 1; }
+  .envelope.opening .card {
+    transform: translateY(-62%);
+    transition: transform .9s cubic-bezier(.3,.1,.2,1) 1.35s;
+  }
+
+  @keyframes flicker {
+    0%, 100% { opacity: 1; }
+    40% { opacity: .82; }
+    55% { opacity: .95; }
+    70% { opacity: .78; }
+  }
+
+  .open-btn {
+    font-family: var(--sans); font-weight: 400; font-size: .95rem; letter-spacing: .04em;
+    color: var(--bg); background: var(--gold);
+    border: 0; border-radius: 999px; padding: .8rem 1.6rem; cursor: pointer;
+    box-shadow: 0 0 24px rgba(var(--glow), .25);
+  }
+
+  /* ---------- Strona informacyjna ---------- */
+  .site { opacity: 0; transition: opacity .9s ease; }
+  .site.is-visible { opacity: 1; }
+
+  .hero {
+    min-height: 100vh; min-height: 100svh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center;
+    padding: 3rem 1.5rem 3.5rem;
+    position: relative;
+    background: radial-gradient(ellipse 80% 50% at 50% 30%, rgba(var(--glow), .16), transparent 70%);
+  }
+  .chandelier { width: min(250px, 66vw); height: auto; display: block; margin: 0 auto 1.4rem; overflow: visible; }
+  .chandelier .flame { fill: #FFD58A; filter: drop-shadow(0 0 5px rgba(var(--glow), .9)); animation: flicker 2.8s ease-in-out infinite; }
+  .chandelier .flame:nth-of-type(2n) { animation-delay: -1.3s; }
+  .hero-lead { font-family: var(--serif); font-style: italic; font-size: 1.05rem; color: var(--text-muted); }
+  .hero-names {
+    font-family: var(--serif); font-weight: 400;
+    font-size: 3.3rem; line-height: 1; color: var(--paper);
+    margin: .7rem 0 .9rem;
+    text-shadow: 0 0 30px rgba(var(--glow), .3);
+  }
+  .hero-names span {
+    display: block; font-family: var(--script); font-size: .95em; line-height: .8;
+    color: var(--gold); margin: .05em 0 .1em;
+  }
+  .hero-date {
+    font-family: var(--sans); font-weight: 400;
+    font-size: 1.05rem; letter-spacing: .32em; color: var(--gold);
+    padding-left: .32em; /* wyrównanie optyczne rozstrzelenia */
+  }
+  .hero-place { font-size: .95rem; color: var(--text-muted); margin-top: .3rem; }
+
+  .countdown {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    width: min(330px, 88vw);
+    margin-top: 2.2rem;
+    border-top: 1px solid rgba(210,174,98,.3);
+    padding-top: 1.1rem;
+  }
+  .countdown div { display: flex; flex-direction: column; align-items: center; }
+  .countdown b {
+    font-family: var(--serif); font-weight: 500; font-size: 2rem; line-height: 1;
+    color: var(--paper); font-variant-numeric: lining-nums tabular-nums;
+  }
+  .countdown small { font-size: .8rem; color: var(--text-muted); margin-top: .35rem; }
+  .countdown-caption { font-family: var(--serif); font-style: italic; color: var(--text-muted); margin-top: 1rem; }
+
+  .section {
+    padding: 4rem 1.5rem 4.5rem;
+    background: var(--bg-raised);
+    text-align: center;
+    position: relative;
+  }
+  .section::before { /* kryształowa kropla żyrandola jako zwieńczenie sekcji */
+    content: ""; position: absolute; left: 50%; top: 0; width: 1px; height: 34px; margin-left: -.5px;
+    background: linear-gradient(var(--gold-dim), var(--gold));
+  }
+  .section::after {
+    content: ""; position: absolute; left: 50%; top: 32px; width: 9px; height: 13px; margin-left: -4.5px;
+    background: linear-gradient(135deg, #FFF3D6, var(--gold) 55%, var(--gold-dim));
+    clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%);
+  }
+  .section h2 {
+    font-family: var(--serif); font-weight: 500;
+    font-size: 2.1rem; line-height: 1.15; color: var(--paper);
+    margin-bottom: 1.6rem;
+  }
+  .event { max-width: 32ch; margin: 0 auto; }
+  .event-time {
+    font-family: var(--serif); font-size: 2.6rem; font-weight: 400; color: var(--gold);
+    line-height: 1; font-variant-numeric: lining-nums;
+  }
+  .event-place { font-family: var(--serif); font-size: 1.35rem; color: var(--text); margin-top: .9rem; line-height: 1.3; }
+  .event-address { color: var(--text-muted); margin-top: .3rem; }
+  .route {
+    display: inline-flex; align-items: center; gap: .55rem;
+    margin-top: 1.8rem;
+    font-weight: 400; font-size: .95rem; letter-spacing: .04em;
+    color: var(--gold); text-decoration: none;
+    border: 1px solid var(--gold-dim); border-radius: 999px;
+    padding: .7rem 1.4rem;
+  }
+  .route svg { width: 16px; height: 16px; }
+  .note { margin-top: 2.4rem; font-family: var(--serif); font-style: italic; color: var(--text-muted); }
+
+  .replay {
+    display: block; margin: 0 auto; padding: 2.5rem 1rem 3rem;
+    background: none; border: 0; color: var(--text-muted); font: inherit; font-size: .85rem; text-decoration: underline; cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage::before { animation: none; }
+    .envelope.opening .seal-half, .envelope.opening .env-flap, .envelope.opening .card { transition: none; }
+    .envelope.opening .seal-half.l, .envelope.opening .seal-half.r { transform: none; }
+    .stage::after, .chandelier .flame { animation: none; }
+    .envelope.opening .env-flap { transform: none; }
+    .envelope.opening .card { transform: none; }
+    .stage { transition: opacity .5s ease; }
+    .site { transition: opacity .5s ease; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <p class="stage-hint">Przyszedł do Was list</p>
+  <div class="envelope" id="envelope">
+    <div class="env-back"></div>
+    <div class="card" aria-hidden="true">
+      <p class="c-greet">Kochani Anna i Tomek</p>
+      <p class="c-small">z radością zapraszamy Was na nasz ślub</p>
+      <p class="c-names">Natalia i Piotr</p>
+      <p class="c-date">18.08.2028</p>
+    </div>
+    <div class="env-pocket"></div>
+    <p class="addressee">Kochani Anna i Tomek</p>
+    <div class="env-flap"></div>
+    <button class="seal" id="seal" aria-label="Otwórz zaproszenie">
+      <span class="seal-half l"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#wax"/></svg></span>
+      <span class="seal-half r"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#wax"/></svg></span>
+    </button>
+  </div>
+  <button class="open-btn" id="openBtn">Otwórz zaproszenie</button>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="waxGrad" cx="36%" cy="30%" r="78%">
+      <stop offset="0" stop-color="#B2523A"/>
+      <stop offset=".5" stop-color="#8F3A27"/>
+      <stop offset="1" stop-color="#4F1C12"/>
+    </radialGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF0C8"/>
+      <stop offset=".45" stop-color="#D2AE62"/>
+      <stop offset="1" stop-color="#8A6A30"/>
+    </linearGradient>
+    <g id="wax">
+      <!-- pieczęć-rozeta: 16 płatków wokół krążka -->
+      <g fill="url(#waxGrad)">
+        <circle cx="50" cy="50" r="40"/>
+        <circle cx="90" cy="50" r="8.5"/><circle cx="86.96" cy="65.31" r="8.5"/><circle cx="78.28" cy="78.28" r="8.5"/><circle cx="65.31" cy="86.96" r="8.5"/>
+        <circle cx="50" cy="90" r="8.5"/><circle cx="34.69" cy="86.96" r="8.5"/><circle cx="21.72" cy="78.28" r="8.5"/><circle cx="13.04" cy="65.31" r="8.5"/>
+        <circle cx="10" cy="50" r="8.5"/><circle cx="13.04" cy="34.69" r="8.5"/><circle cx="21.72" cy="21.72" r="8.5"/><circle cx="34.69" cy="13.04" r="8.5"/>
+        <circle cx="50" cy="10" r="8.5"/><circle cx="65.31" cy="13.04" r="8.5"/><circle cx="78.28" cy="21.72" r="8.5"/><circle cx="86.96" cy="34.69" r="8.5"/>
+      </g>
+      <circle cx="50" cy="50" r="31" fill="none" stroke="url(#leaf)" stroke-width="2"/>
+      <circle cx="50" cy="50" r="27.5" fill="none" stroke="#4F1C12" stroke-width="1"/>
+      <text x="50.8" y="60.8" text-anchor="middle" font-family="Bodoni Moda, serif" font-style="italic" font-size="22" fill="#3C150D">N&amp;P</text>
+      <text x="50" y="60" text-anchor="middle" font-family="Bodoni Moda, serif" font-style="italic" font-size="22" fill="url(#leaf)">N&amp;P</text>
+    </g>
+  </defs>
+</svg>
+
+<main class="site" id="site" aria-hidden="true">
+  <section class="hero">
+    <div class="hero-inner">
+      <!-- kuty żyrandol: ramię, pięć świec, kryształowe krople -->
+      <svg class="chandelier" viewBox="0 0 250 92" fill="none" aria-hidden="true">
+        <path d="M125 0v22" stroke="#7F6436"/>
+        <path d="M20 46c20 22 65 26 105 26s85-4 105-26" stroke="#D2AE62" stroke-width="1.2"/>
+        <path d="M60 60c10-6 18-8 30-8M190 60c-10-6-18-8-30-8" stroke="#7F6436"/>
+        <circle cx="125" cy="26" r="4" stroke="#D2AE62"/>
+        <path d="M125 30v42" stroke="#7F6436"/>
+        <g stroke="#D2AE62"><path d="M20 46v-14M68 63v-17M125 72v-24M182 63v-17M230 46v-14"/></g>
+        <g fill="#EADBC0"><rect x="17.5" y="22" width="5" height="10" rx="1"/><rect x="65.5" y="36" width="5" height="10" rx="1"/><rect x="122.5" y="37" width="5" height="11" rx="1"/><rect x="179.5" y="36" width="5" height="10" rx="1"/><rect x="227.5" y="22" width="5" height="10" rx="1"/></g>
+        <path class="flame" d="M20 12c3 4 3 7 0 9-3-2-3-5 0-9z"/>
+        <path class="flame" d="M68 26c3 4 3 7 0 9-3-2-3-5 0-9z"/>
+        <path class="flame" d="M125 26c3.4 4.5 3.4 8 0 10-3.4-2-3.4-5.5 0-10z"/>
+        <path class="flame" d="M182 26c3 4 3 7 0 9-3-2-3-5 0-9z"/>
+        <path class="flame" d="M230 12c3 4 3 7 0 9-3-2-3-5 0-9z"/>
+        <g fill="#D2AE62" opacity=".85"><path d="M44 62l3 5-3 6-3-6z"/><path d="M96 70l3 5-3 6-3-6z"/><path d="M125 76l3.5 6-3.5 7-3.5-7z"/><path d="M154 70l3 5-3 6-3-6z"/><path d="M206 62l3 5-3 6-3-6z"/></g>
+      </svg>
+      <p class="hero-lead">Pobieramy się</p>
+      <h1 class="hero-names">Natalia <span>&amp;</span> Piotr</h1>
+      <p class="hero-date">18.08.2028</p>
+      <p class="hero-place">Sarah, Kuklice pod Wrocławiem</p>
+    </div>
+    <div class="countdown" id="countdown" aria-live="off">
+      <div><b data-u="d">0</b><small>dni</small></div>
+      <div><b data-u="h">0</b><small>godzin</small></div>
+      <div><b data-u="m">0</b><small>minut</small></div>
+      <div><b data-u="s">0</b><small>sekund</small></div>
+    </div>
+    <p class="countdown-caption">do chwili, gdy powiemy „tak”</p>
+  </section>
+
+  <section class="section" id="ceremonia">
+    <h2>Ceremonia</h2>
+    <div class="event">
+      <p class="event-time">15:00</p>
+      <p class="event-place">Kościół pw. [nazwa kościoła]</p>
+      <p class="event-address">[ulica i numer], [miejscowość]</p>
+      <a class="route" href="https://maps.google.com/?q=Kuklice" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        Jak dojechać
+      </a>
+      <p class="note">Po ceremonii zapraszamy na przyjęcie do Sarah w Kuklicach.</p>
+    </div>
+  </section>
+
+  <button class="replay" id="replay">Pokaż kopertę jeszcze raz (tylko w makiecie)</button>
+</main>
+
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  var env = document.getElementById('envelope');
+  var site = document.getElementById('site');
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var opened = false, frozen = false;
+
+  function open() {
+    if (opened) return;
+    opened = true;
+    if (reduce) {
+      stage.classList.add('is-gone');
+      showSite(0);
+      return;
+    }
+    env.classList.add('opening');
+    stage.classList.add('is-opening');
+    // klapka przechodzi za kartę w połowie obrotu
+    setTimeout(function () { if (!frozen) env.classList.add('flap-back'); }, 850);
+    // całość: pieczęć 0–0,55 s, klapka 0,45–1,25 s, karta 1,35–2,25 s, przejście 2,5–3,4 s
+    setTimeout(function () { if (!frozen) { stage.classList.add('is-gone'); showSite(0); } }, 2500);
+  }
+  function showSite(delay) {
+    setTimeout(function () {
+      site.classList.add('is-visible');
+      site.removeAttribute('aria-hidden');
+      document.querySelector('.hero-names').setAttribute('tabindex', '-1');
+      document.querySelector('.hero-names').focus({ preventScroll: true });
+    }, delay);
+  }
+  document.getElementById('seal').addEventListener('click', open);
+  document.getElementById('openBtn').addEventListener('click', open);
+  document.getElementById('replay').addEventListener('click', function () {
+    opened = false;
+    env.classList.remove('opening', 'flap-back');
+    site.classList.remove('is-visible');
+    site.setAttribute('aria-hidden', 'true');
+    stage.classList.remove('is-gone', 'is-opening');
+    window.scrollTo(0, 0);
+  });
+
+  // podgląd: ?demo=open otwiera kopertę automatycznie (do zrzutów ekranu)
+  // ?demo=open&freeze=1200 pokazuje zatrzymaną klatkę 1200 ms od startu animacji
+  var fz = /[?&]freeze=(\d+)/.exec(location.search);
+  if (fz) {
+    var t = Number(fz[1]);
+    window.addEventListener('load', function () {
+      open();
+      frozen = true;
+      void document.body.offsetWidth; // wymusza utworzenie przejść CSS
+      if (t >= 850) env.classList.add('flap-back');
+      document.getAnimations().forEach(function (a) { a.pause(); a.currentTime = t; });
+    });
+  } else if (/[?&]demo=open/.test(location.search)) setTimeout(open, 300);
+
+  // odliczanie do 18.08.2028, 15:00 (czas polski, CEST = UTC+2)
+  var target = Date.UTC(2028, 7, 18, 13, 0, 0);
+  var cells = {};
+  document.querySelectorAll('#countdown b').forEach(function (b) { cells[b.dataset.u] = b; });
+  function tick() {
+    var diff = Math.max(0, target - Date.now());
+    var s = Math.floor(diff / 1000);
+    cells.d.textContent = Math.floor(s / 86400);
+    cells.h.textContent = Math.floor(s % 86400 / 3600);
+    cells.m.textContent = Math.floor(s % 3600 / 60);
+    cells.s.textContent = s % 60;
+  }
+  tick(); setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>

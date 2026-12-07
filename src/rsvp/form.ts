@@ -1,0 +1,403 @@
+import { ApiError } from "../api/types";
+import type { Api, Invitation, RsvpResponse } from "../api/types";
+import type { WeddingConfig } from "../config/types";
+import { copy } from "../copy";
+import { longDate } from "../page/format";
+import "./rsvp.css";
+import { telHref } from "../page/format";
+import { attendingCount, initialState, isClosed, MAX_NAME, MAX_NOTES, maxGuests, normalize, validate } from "./model";
+
+export interface RsvpOptions {
+  invitation: Invitation;
+  api: Api;
+  stops: string[];
+  deadline: string | null;
+  now: Date;
+  contact: WeddingConfig["contact"];
+}
+
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | boolean | number> = {},
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false) continue;
+    node.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const c of children) node.append(c);
+  return node;
+}
+
+/** "2028-06-30" → "30 CZERWCA 2028" (nazwy miesięcy: copy.page.months, wspólne ze stroną) */
+function deadlineLabel(deadline: string | null): string | null {
+  return deadline && /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? longDate(deadline).toLocaleUpperCase("pl") : null;
+}
+
+let uid = 0;
+
+export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
+  const { invitation: inv, api, stops, deadline, now, contact } = opts;
+  const state: RsvpResponse = initialState(inv);
+  const plural = inv.people.length > 1 || inv.plusOne;
+  const idp = `rsvp${++uid}`;
+  let busy = false;
+
+  const card = h("div", { class: "rsvp-card" });
+  el.replaceChildren(card);
+
+  function show(...nodes: Node[]): void {
+    card.replaceChildren(...nodes);
+  }
+  function focusHeading(): void {
+    card.querySelector<HTMLElement>("h2")?.focus();
+  }
+
+  function showClosed(): void {
+    show(
+      h("header", {}, h("h2", { tabindex: -1 }, copy.rsvp.closedTitle), h("p", {}, copy.rsvp.closedLead)),
+      h(
+        "ul",
+        { class: "rsvp-contact" },
+        ...contact.map((c) =>
+          h(
+            "li",
+            {},
+            h("span", { class: "rsvp-contact-name" }, c.name),
+            h("a", { href: telHref(c.phone) }, c.phone),
+          ),
+        ),
+      ),
+    );
+    focusHeading();
+  }
+
+  function showThanks(sent: RsvpResponse): void {
+    const lines: string[] = inv.people.map((p) =>
+      sent.attendance[p.id] ? copy.rsvp.present(p.name) : copy.rsvp.absent(p.name),
+    );
+    if (sent.companion) lines.push(copy.rsvp.companionSummary(sent.companion));
+    if (sent.bus) lines.push(sent.bus.wanted ? copy.rsvp.busSummary(sent.bus.seats, sent.bus.stop) : copy.rsvp.busNo);
+    if (sent.lodging) {
+      lines.push(sent.lodging.wanted ? copy.rsvp.lodgingSummary(sent.lodging.persons) : copy.rsvp.lodgingNo);
+    }
+    const change = h("button", { type: "button", class: "rsvp-change" }, copy.rsvp.change);
+    change.addEventListener("click", () => {
+      showForm();
+      focusHeading();
+    });
+    show(
+      h("header", {}, h("h2", { tabindex: -1 }, copy.rsvp.thanksTitle), h("p", {}, copy.rsvp.thanksLead)),
+      h("ul", { class: "rsvp-summary" }, ...lines.map((l) => h("li", {}, l))),
+      change,
+    );
+    focusHeading();
+  }
+
+  function showForm(): void {
+    const fields: { key: string; focus: HTMLElement; err: HTMLElement }[] = [];
+    let submittedOnce = false;
+
+    const form = h("form", { novalidate: true, "aria-label": copy.rsvp.title });
+    const status = h("p", { class: "rsvp-status", "aria-live": "polite", role: "status" });
+
+    const errEl = (key: string, focus: HTMLElement): HTMLElement => {
+      const err = h("p", { class: "rsvp-err", id: `${idp}-err-${key.replace(/\./g, "-")}`, hidden: true });
+      fields.push({ key, focus, err });
+      return err;
+    };
+    const tile = (name: string, value: string, text: string, checked: boolean): [HTMLLabelElement, HTMLInputElement] => {
+      const input = h("input", { type: "radio", name, value, class: "tile-in" });
+      input.checked = checked;
+      return [h("label", { class: "tile" }, input, h("span", {}, text)), input];
+    };
+    const select = (name: string, label: string): [HTMLElement, HTMLSelectElement] => {
+      const id = `${idp}-${name}`;
+      const sel = h("select", { name, id });
+      return [h("div", { class: "sub-row" }, h("label", { for: id }, label), sel), sel];
+    };
+
+    // ---- nagłówek
+    const until = deadlineLabel(deadline);
+    form.append(
+      h(
+        "header",
+        {},
+        h("h2", { tabindex: -1 }, plural ? copy.rsvp.title : copy.rsvp.titleSingle),
+        h("p", {}, plural ? copy.rsvp.lead : copy.rsvp.leadSingle),
+        ...(until ? [h("span", { class: "caps-s" }, copy.rsvp.until(until))] : []),
+      ),
+    );
+
+    // ---- obecność
+    for (const p of inv.people) {
+      const cur = state.attendance[p.id];
+      const [yes, yesIn] = tile(`att-${p.id}`, "yes", copy.rsvp.yes, cur === true);
+      const [no, noIn] = tile(`att-${p.id}`, "no", copy.rsvp.no, cur === false);
+      const err = errEl(`attendance.${p.id}`, yesIn);
+      const group = h("fieldset", { class: "q" }, h("legend", { class: "lab" }, p.name), h("div", { class: "tiles" }, yes, no), err);
+      yesIn.addEventListener("change", () => {
+        state.attendance[p.id] = true;
+        changed();
+      });
+      noIn.addEventListener("change", () => {
+        state.attendance[p.id] = false;
+        changed();
+      });
+      form.append(group);
+    }
+
+    // ---- sekcja zależna od obecności
+    const extras = h("div", { class: "rsvp-extras" });
+    form.append(extras);
+
+    let companionRow: HTMLElement | null = null;
+    let companionInput: HTMLInputElement | null = null;
+    if (inv.plusOne) {
+      const check = h("input", { type: "checkbox", name: "companion-check", class: "tile-in" });
+      check.checked = state.companion != null;
+      companionInput = h("input", {
+        type: "text",
+        name: "companion",
+        id: `${idp}-companion`,
+        maxlength: MAX_NAME,
+        autocomplete: "off",
+      });
+      companionInput.value = state.companion ?? "";
+      const cInput = companionInput;
+      const err = errEl("companion", cInput);
+      companionRow = h(
+        "div",
+        { class: "sub" },
+        h("label", { for: cInput.id }, copy.rsvp.companionName),
+        cInput,
+        err,
+      );
+      check.addEventListener("change", () => {
+        state.companion = check.checked ? cInput.value : null;
+        changed();
+        if (check.checked) cInput.focus();
+      });
+      cInput.addEventListener("input", () => {
+        state.companion = cInput.value;
+        changed();
+      });
+      extras.append(h("div", { class: "q" }, h("label", { class: "check" }, check, h("span", {}, copy.rsvp.companionCheck)), companionRow));
+    }
+
+    // ---- autobus
+    let busDetails: HTMLElement | null = null;
+    let seatsSel: HTMLSelectElement | null = null;
+    if (inv.bus) {
+      const [yes, yesIn] = tile("bus", "yes", copy.rsvp.yesShort, state.bus?.wanted === true);
+      const [no, noIn] = tile("bus", "no", plural ? copy.rsvp.noBus : copy.rsvp.noBusSingle, state.bus?.wanted === false);
+      const [seatsRow, sSel] = select("bus-seats", copy.rsvp.seats);
+      seatsSel = sSel;
+      const seatsErr = errEl("bus.seats", sSel);
+      busDetails = h("div", { class: "sub" }, seatsRow, seatsErr);
+      if (stops.length > 0) {
+        const [stopRow, st] = select("bus-stop", copy.rsvp.stop);
+        st.append(h("option", { value: "" }, copy.rsvp.stopPlaceholder), ...stops.map((s) => h("option", { value: s }, s)));
+        st.value = state.bus?.stop ?? "";
+        const stopErr = errEl("bus.stop", st);
+        busDetails.append(stopRow, stopErr);
+        st.addEventListener("change", () => {
+          if (state.bus) state.bus.stop = st.value || null;
+          changed();
+        });
+      }
+      sSel.addEventListener("change", () => {
+        if (state.bus) state.bus.seats = Number(sSel.value);
+        changed();
+      });
+      yesIn.addEventListener("change", () => {
+        state.bus = { wanted: true, seats: state.bus?.seats ?? 0, stop: state.bus?.stop ?? null };
+        changed();
+      });
+      noIn.addEventListener("change", () => {
+        state.bus = { wanted: false, seats: 0, stop: null };
+        changed();
+      });
+      extras.append(
+        h(
+          "fieldset",
+          { class: "q" },
+          h("legend", { class: "qt" }, plural ? copy.rsvp.busQuestion : copy.rsvp.busQuestionSingle),
+          h("div", { class: "tiles small" }, yes, no),
+          errEl("bus.wanted", yesIn),
+          busDetails,
+        ),
+      );
+    }
+
+    // ---- nocleg
+    let lodgingDetails: HTMLElement | null = null;
+    let personsSel: HTMLSelectElement | null = null;
+    if (inv.lodging) {
+      const [yes, yesIn] = tile("lodging", "yes", copy.rsvp.yesShort, state.lodging?.wanted === true);
+      const [no, noIn] = tile("lodging", "no", copy.rsvp.noLodging, state.lodging?.wanted === false);
+      const [personsRow, pSel] = select("lodging-persons", copy.rsvp.lodgingPersons);
+      personsSel = pSel;
+      const lNotes = h("input", { type: "text", name: "lodging-notes", id: `${idp}-lnotes`, maxlength: MAX_NOTES });
+      lNotes.value = state.lodging?.notes ?? "";
+      lodgingDetails = h(
+        "div",
+        { class: "sub" },
+        personsRow,
+        errEl("lodging.persons", pSel),
+        h("div", { class: "sub-row" }, h("label", { for: lNotes.id }, copy.rsvp.lodgingNotes), lNotes),
+        errEl("lodging.notes", lNotes),
+      );
+      pSel.addEventListener("change", () => {
+        if (state.lodging) state.lodging.persons = Number(pSel.value);
+        changed();
+      });
+      lNotes.addEventListener("input", () => {
+        if (state.lodging) state.lodging.notes = lNotes.value;
+        changed();
+      });
+      yesIn.addEventListener("change", () => {
+        state.lodging = { wanted: true, persons: state.lodging?.persons ?? 0, notes: lNotes.value };
+        changed();
+      });
+      noIn.addEventListener("change", () => {
+        state.lodging = { wanted: false, persons: 0, notes: "" };
+        changed();
+      });
+      extras.append(
+        h(
+          "fieldset",
+          { class: "q" },
+          h("legend", { class: "qt" }, plural ? copy.rsvp.lodgingQuestion : copy.rsvp.lodgingQuestionSingle),
+          h("div", { class: "tiles small" }, yes, no),
+          errEl("lodging.wanted", yesIn),
+          lodgingDetails,
+        ),
+      );
+    }
+
+    // ---- uwagi + wysyłka
+    const notes = h("textarea", {
+      name: "notes",
+      id: `${idp}-notes`,
+      maxlength: MAX_NOTES,
+      placeholder: copy.rsvp.notesPlaceholder,
+    });
+    notes.value = state.notes;
+    notes.addEventListener("input", () => {
+      state.notes = notes.value;
+      changed();
+    });
+    const send = h("button", { type: "submit", class: "send" }, copy.rsvp.send);
+    form.append(
+      h("div", { class: "q" }, h("label", { for: notes.id, class: "qt" }, copy.rsvp.notes), notes, errEl("notes", notes)),
+      status,
+      send,
+    );
+
+    // ---- zachowanie
+    function fillSelect(sel: HTMLSelectElement, max: number, value: number): void {
+      if (sel.options.length !== max) {
+        sel.replaceChildren(...Array.from({ length: max }, (_, i) => h("option", { value: String(i + 1) }, String(i + 1))));
+      }
+      sel.value = String(value);
+    }
+
+    function sync(): void {
+      const any = attendingCount(state, inv) > 0;
+      extras.hidden = !any;
+      if (companionRow && companionInput) companionRow.hidden = state.companion == null;
+      const max = Math.max(1, maxGuests(state, inv));
+      if (busDetails && seatsSel) {
+        const wanted = state.bus?.wanted === true;
+        busDetails.hidden = !wanted;
+        if (state.bus && wanted) {
+          if (state.bus.seats < 1 || state.bus.seats > max) state.bus.seats = max;
+          fillSelect(seatsSel, max, state.bus.seats);
+        }
+      }
+      if (lodgingDetails && personsSel) {
+        const wanted = state.lodging?.wanted === true;
+        lodgingDetails.hidden = !wanted;
+        if (state.lodging && wanted) {
+          if (state.lodging.persons < 1 || state.lodging.persons > max) state.lodging.persons = max;
+          fillSelect(personsSel, max, state.lodging.persons);
+        }
+      }
+    }
+
+    function showErrors(errors: Record<string, string>): HTMLElement | null {
+      let first: HTMLElement | null = null;
+      for (const f of fields) {
+        const msg = errors[f.key];
+        f.err.hidden = !msg;
+        f.err.textContent = msg ?? "";
+        if (msg) {
+          f.err.setAttribute("data-error", "");
+          f.focus.setAttribute("aria-invalid", "true");
+          f.focus.closest("fieldset")?.setAttribute("data-invalid", "");
+          f.focus.setAttribute("aria-describedby", f.err.id);
+          first = first ?? f.focus;
+        } else {
+          f.err.removeAttribute("data-error");
+          f.focus.removeAttribute("aria-invalid");
+          f.focus.closest("fieldset")?.removeAttribute("data-invalid");
+          f.focus.removeAttribute("aria-describedby");
+        }
+      }
+      return first;
+    }
+
+    function changed(): void {
+      sync();
+      status.textContent = "";
+      if (submittedOnce) showErrors(validate(state, inv, stops));
+    }
+
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      if (busy) return;
+      submittedOnce = true;
+      const errors = validate(state, inv, stops);
+      const first = showErrors(errors);
+      if (first) {
+        status.textContent = copy.rsvp.fixErrors;
+        first.focus();
+        return;
+      }
+      busy = true;
+      send.disabled = true;
+      send.setAttribute("aria-busy", "true");
+      send.textContent = copy.rsvp.sending;
+      status.textContent = "";
+      const payload = normalize(state, inv);
+      api.submitRsvp(inv.code, payload).then(
+        () => {
+          busy = false;
+          showThanks(payload);
+        },
+        (err: unknown) => {
+          busy = false;
+          if (err instanceof ApiError && err.kind === "deadline") {
+            showClosed();
+            return;
+          }
+          send.disabled = false;
+          send.removeAttribute("aria-busy");
+          send.textContent = copy.rsvp.send;
+          status.textContent =
+            err instanceof ApiError && (err.kind === "server" || err.kind === "forbidden")
+              ? copy.sendRejected
+              : copy.sendFailed;
+        },
+      );
+    });
+
+    sync();
+    show(form);
+  }
+
+  if (isClosed(deadline, now)) showClosed();
+  else showForm();
+}

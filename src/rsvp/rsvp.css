@@ -1,0 +1,228 @@
+/* Formularz RSVP — port karty z makiety burgund.html v2 (.rsvp-card, kafle).
+   Sekcję ze zdjęciem w tle i paddingiem (.rsvp) tworzy strona; tu tylko karta. */
+.rsvp-card {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  color: var(--color-ivory);
+  background: rgba(94, 21, 32, 0.78);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+  border: 1px solid rgba(243, 235, 221, 0.22);
+  border-radius: 10px;
+  padding: 40px 20px 30px;
+  box-shadow: 0 30px 60px rgba(10, 0, 3, 0.45);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.4;
+  text-align: left;
+}
+.rsvp-card header { text-align: center; }
+.rsvp-card h2 {
+  font-family: var(--font-script);
+  font-weight: 400;
+  font-size: 46px;
+  line-height: 1.05;
+  word-spacing: 0.12em;
+  outline: none;
+}
+.rsvp-card header p { margin-top: 12px; font-size: 17px; opacity: 0.85; }
+.rsvp-card header .caps-s {
+  display: block;
+  margin-top: 10px;
+  font-family: var(--font-caps);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  opacity: 0.75;
+}
+
+.rsvp-card fieldset { border: 0; min-width: 0; }
+.rsvp-card .q { margin-top: 30px; display: block; }
+.rsvp-card .lab {
+  display: block;
+  width: 100%;
+  font-family: var(--font-caps);
+  font-size: 22px;
+  letter-spacing: 0.26em;
+  text-indent: 0.26em;
+  text-transform: uppercase;
+  text-align: center;
+  margin-bottom: 12px;
+}
+.rsvp-card .qt { display: block; width: 100%; text-align: center; font-size: 17.5px; margin-bottom: 12px; }
+.rsvp-extras { margin-top: 32px; border-top: 1px solid rgba(243, 235, 221, 0.2); }
+.rsvp-extras[hidden], .rsvp-card [hidden] { display: none !important; }
+
+/* kafle = prawdziwe radia/checkboxy, ukryte wizualnie, z widocznym fokusem */
+.rsvp-card .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rsvp-card .tile, .rsvp-card .check { position: relative; display: flex; cursor: pointer; }
+.tile-in {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.rsvp-card .tile > span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 12px 8px;
+  text-align: center;
+  line-height: 1.25;
+  border: 1px solid rgba(243, 235, 221, 0.4);
+  border-radius: 8px;
+  background: rgba(243, 235, 221, 0.04);
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.rsvp-card .tiles.small .tile > span { min-height: 50px; padding: 10px 8px; }
+.rsvp-card .tile-in:checked + span {
+  background: var(--color-ivory);
+  color: var(--color-wine);
+  border-color: var(--color-ivory);
+  font-weight: 600;
+}
+.rsvp-card .tile-in:focus-visible + span {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 3px;
+}
+.rsvp-card .check > span {
+  flex: 1;
+  position: relative;
+  padding: 12px 14px 12px 50px;
+  border: 1px solid rgba(243, 235, 221, 0.4);
+  border-radius: 8px;
+  background: rgba(243, 235, 221, 0.04);
+}
+.rsvp-card .check > span::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  border: 1.5px solid var(--color-ivory);
+  border-radius: 4px;
+}
+.rsvp-card .tile-in:checked + span::before { background: var(--color-ivory); box-shadow: inset 0 0 0 3px var(--color-wine-deep); }
+.rsvp-card .check .tile-in:checked + span { border-color: var(--color-ivory); background: rgba(243, 235, 221, 0.12); color: var(--color-ivory); font-weight: 500; }
+
+/* pola tekstowe i listy */
+.rsvp-card .sub { margin-top: 14px; }
+.rsvp-card .sub-row { display: grid; gap: 6px; margin-top: 10px; }
+.rsvp-card .sub > label, .rsvp-card .sub-row > label { display: block; font-size: 16px; opacity: 0.9; margin-bottom: 6px; }
+.rsvp-card .sub-row > label { margin-bottom: 0; }
+.rsvp-card input[type="text"], .rsvp-card select, .rsvp-card textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 17px;
+  color: var(--color-ivory);
+  background: rgba(243, 235, 221, 0.06);
+  border: 1px solid rgba(243, 235, 221, 0.4);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.rsvp-card select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--color-ivory) 50%), linear-gradient(135deg, var(--color-ivory) 50%, transparent 50%); background-position: calc(100% - 22px) 55%, calc(100% - 16px) 55%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 40px; }
+.rsvp-card select option { color: var(--color-ink); background: var(--color-ivory); }
+.rsvp-card textarea { min-height: 96px; resize: vertical; margin-top: 2px; }
+.rsvp-card ::placeholder { color: rgba(243, 235, 221, 0.6); font-style: italic; }
+.rsvp-card input[type="text"]:focus-visible, .rsvp-card select:focus-visible, .rsvp-card textarea:focus-visible,
+.rsvp-card .send:focus-visible, .rsvp-card .rsvp-change:focus-visible, .rsvp-card a:focus-visible {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+}
+/* błędy: jasny róż (kontrast ~9:1 na winie), kursywa, wykrzyknik w kółku, obrys pól */
+.rsvp-err, .rsvp-status:not(:empty) {
+  --err: #ffc4b6;
+  color: var(--err);
+  font-style: italic;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.rsvp-err {
+  margin-top: 8px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  text-align: left;
+}
+.rsvp-err::before, .rsvp-status:not(:empty)::before {
+  content: "!";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-family: var(--font-serif);
+  font-style: normal;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 15px;
+  text-align: center;
+}
+.rsvp-status { margin-top: 18px; }
+.rsvp-status:not(:empty) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 196, 182, 0.6);
+  border-radius: 8px;
+  background: rgba(255, 196, 182, 0.12);
+}
+.rsvp-card fieldset[data-invalid] .tile > span,
+.rsvp-card input[aria-invalid="true"], .rsvp-card select[aria-invalid="true"], .rsvp-card textarea[aria-invalid="true"] {
+  border-color: #ffc4b6;
+  box-shadow: 0 0 0 1px #ffc4b6;
+}
+
+.rsvp-card .send, .rsvp-card .rsvp-change {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 17px;
+  cursor: pointer;
+  background: var(--color-ivory);
+  color: var(--color-wine);
+  border: 0;
+  border-radius: 999px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.5em;
+  text-indent: 0.5em;
+  box-shadow: 0 6px 18px rgba(10, 0, 3, 0.35);
+}
+.rsvp-card .send:hover:not(:disabled), .rsvp-card .rsvp-change:hover { background: #fff; }
+.rsvp-card .send:disabled { opacity: 0.7; cursor: progress; }
+.rsvp-card .rsvp-change { margin-top: 30px; letter-spacing: 0.2em; text-indent: 0.2em; }
+
+/* podziękowanie / termin minął */
+.rsvp-summary, .rsvp-contact { list-style: none; margin-top: 28px; text-align: center; font-size: 19px; }
+.rsvp-summary li { padding: 8px 0; border-top: 1px solid rgba(243, 235, 221, 0.2); }
+.rsvp-summary li:first-child { border-top: 0; }
+.rsvp-contact li { padding: 10px 0; }
+.rsvp-contact-name { display: block; font-family: var(--font-caps); letter-spacing: 0.2em; text-transform: uppercase; font-size: 17px; opacity: 0.85; }
+.rsvp-contact a { color: var(--color-ivory); font-size: 24px; text-decoration: none; border-bottom: 1px solid var(--color-gold); }
+
+@media (max-width: 380px) {
+  .rsvp-card { padding-left: 14px; padding-right: 14px; }
+  .rsvp-card .tiles { gap: 8px; }
+  .rsvp-card .tile > span { font-size: 16.5px; }
+}
+@media (min-width: 900px) {
+  .rsvp-card { padding: 56px 56px 46px; }
+  .rsvp-card h2 { font-size: 56px; }
+  .rsvp-card .tiles { gap: 14px; }
+}

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Generator koronki klapki</title>
+<style>
+  /* Wypala koronkę brzegu klapki do poziomego paska (WebP z przezroczystością):
+     flap-lace.webp — nici koronki w tonie koperty, oświetlone (tłoczenie, lśnienia),
+     flap-lace-shadow.webp — sam cień koronki na kopercie (osobno, bo przy otwieraniu gaśnie).
+     Pasek: oś y = 0 to krawędź klapki; koronka wystaje poza nią o ok. 32 px (CSS).
+     Skala 2×: 1 px CSS = 2 px obrazu. Parametry: ?len=760 (długość w px CSS). */
+  body { margin: 0; background: #2b2420; color: #eee; font: 14px/1.5 system-ui, sans-serif; padding: 16px; }
+  .prev { margin-top: 12px; width: 760px; height: 96px; background: #5E1520 url("https://images.unsplash.com/photo-1528459105426-b9548367069b?w=900&q=80&auto=format&fit=crop") center/cover; background-blend-mode: soft-light; position: relative; overflow: hidden; }
+  .prev .flapPart { position: absolute; left: 0; right: 0; top: 0; height: 30px; background: inherit; box-shadow: none; }
+  .prev img { position: absolute; left: 0; top: 14px; width: 760px; height: 48px; }
+  a { color: #f3d9a6; margin-right: 14px; }
+</style>
+</head>
+<body>
+<div>Koronka klapki — <span id="status">liczę…</span></div>
+<div class="prev" id="prev"></div>
+<p id="links"></p>
+<script>
+(async function () {
+  'use strict';
+  var Q = new URLSearchParams(location.search);
+  var LEN = +(Q.get('len') || 760), K = 2;      // długość w px CSS, skala
+  var TOP = 8, HCSS = 48;                         // pasek: y ∈ [-8, 40] px CSS
+  var W = LEN * K, Hh = HCSS * K;
+  var B = 30, R = 10.5;                           // szerokość pasa poza krawędzią, promień ząbka
+  var THREAD = [120, 36, 46];                     // #78242E — nici w tonie koperty
+  var LACE = 'https://images.unsplash.com/photo-1627012898015-aa708e5c53ee?w=1200&q=85&auto=format&fit=crop';
+  var status = document.getElementById('status');
+
+  function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+  function loadImg(src) { return new Promise(function (res, rej) { var i = new Image(); i.crossOrigin = 'anonymous'; i.onload = function () { res(i); }; i.onerror = rej; i.src = src; }); }
+  function boxBlur(src, w, h, r) {
+    r = Math.max(1, Math.round(r));
+    var a = new Float32Array(src), b = new Float32Array(w * h), x, y, i, acc, inv = 1 / (2 * r + 1);
+    for (var pass = 0; pass < 3; pass++) {
+      for (y = 0; y < h; y++) { var row = y * w; acc = 0; for (i = -r; i <= r; i++) acc += a[row + clamp(i, 0, w - 1)]; for (x = 0; x < w; x++) { b[row + x] = acc * inv; acc += a[row + Math.min(x + r + 1, w - 1)] - a[row + Math.max(x - r, 0)]; } }
+      for (x = 0; x < w; x++) { acc = 0; for (i = -r; i <= r; i++) acc += b[clamp(i, 0, h - 1) * w + x]; for (y = 0; y < h; y++) { a[y * w + x] = acc * inv; acc += b[Math.min(y + r + 1, h - 1) * w + x] - b[Math.max(y - r, 0) * w + x]; } }
+    }
+    return a;
+  }
+
+  var img = await loadImg(LACE);
+  // 1. nici ze zdjęcia: alfa z jasności (jak dawny filtr feColorMatrix)
+  var c = document.createElement('canvas'); c.width = W; c.height = Hh;
+  var g = c.getContext('2d', { willReadFrequently: true });
+  var tile = 300 * K, iw = img.naturalWidth, ih = img.naturalHeight, s = Math.min(iw, ih);
+  for (var tx = 0; tx < W; tx += tile) g.drawImage(img, (iw - s) / 2, (ih - s) / 2, s, s, tx, -tile * 0.37, tile, tile);
+  var photo = g.getImageData(0, 0, W, Hh).data;
+
+  // 2. maska pasa (od −5 px do linii ząbków) + elementy rysowane: ząbki, linie, dziurki, pikoty
+  function Y(v) { return (v + TOP) * K; }
+  function drawBand(gg) {
+    var n = Math.round(LEN / (2 * R)), step = LEN / n, r = step / 2;
+    gg.beginPath(); gg.moveTo(0, Y(-5)); gg.lineTo(W, Y(-5)); gg.lineTo(W, Y(B - r));
+    for (var i = n; i > 0; i--) gg.arc(((i - 0.5) * step) * K, Y(B - r), r * K, 0, Math.PI, false);
+    gg.closePath();
+    return { n: n, step: step, r: r };
+  }
+  var bandC = document.createElement('canvas'); bandC.width = W; bandC.height = Hh;
+  var bg = bandC.getContext('2d', { willReadFrequently: true });
+  bg.fillStyle = '#fff'; var geo = drawBand(bg); bg.fill();
+  var band = bg.getImageData(0, 0, W, Hh).data;
+
+  var dC = document.createElement('canvas'); dC.width = W; dC.height = Hh;
+  var dg = dC.getContext('2d', { willReadFrequently: true });
+  dg.strokeStyle = '#fff'; dg.fillStyle = '#fff'; dg.lineCap = 'round';
+  // obrys ząbków
+  dg.lineWidth = 1.8 * K; dg.beginPath();
+  for (var i = geo.n; i > 0; i--) { dg.moveTo(((i) * geo.step) * K, Y(B - geo.r)); dg.arc(((i - 0.5) * geo.step) * K, Y(B - geo.r), geo.r * K, 0, Math.PI, false); }
+  dg.stroke();
+  // linie przy krawędzi klapki
+  dg.lineWidth = 1.1 * K; dg.beginPath(); dg.moveTo(0, Y(1.5)); dg.lineTo(W, Y(1.5)); dg.moveTo(0, Y(5.5)); dg.lineTo(W, Y(5.5)); dg.stroke();
+  // dziurki w ząbkach + drobne dziurki przy krawędzi
+  dg.lineWidth = 1 * K;
+  for (i = 0; i < geo.n; i++) { dg.beginPath(); dg.arc(((i + 0.5) * geo.step) * K, Y(B - geo.r + geo.r * 0.25), 2.4 * K, 0, 6.283); dg.stroke(); }
+  for (i = 0; i < Math.floor(LEN / 7); i++) { dg.beginPath(); dg.arc((i * 7 + 3.5) * K, Y(3.5), 1 * K, 0, 6.283); dg.stroke(); }
+  // pikoty
+  for (i = 0; i < geo.n; i++) { dg.beginPath(); dg.arc(((i + 0.5) * geo.step) * K, Y(B + 1.6), 1.3 * K, 0, 6.283); dg.fill(); }
+  var drawn = dg.getImageData(0, 0, W, Hh).data;
+
+  // 3. alfa nici
+  var A = new Float32Array(W * Hh), x, y, j;
+  for (j = 0; j < W * Hh; j++) {
+    var r0 = photo[j * 4] / 255, g0 = photo[j * 4 + 1] / 255, b0 = photo[j * 4 + 2] / 255;
+    var aT = clamp(0.85 * r0 + 2.9 * g0 + 0.29 * b0 - 2.55, 0, 1) * 0.85;
+    var aB = band[j * 4] / 255;
+    A[j] = Math.max(aT * aB, drawn[j * 4] / 255);
+  }
+  // 4. tłoczenie: wysokość = rozmyta alfa; światło z lewej-góry (pasek jest obracany, więc kierunek jest przybliżony)
+  var Hm = boxBlur(A, W, Hh, 1.2 * K);
+  var L = [-0.5, -0.62, 0.6], ll = Math.hypot(L[0], L[1], L[2]); L = [L[0] / ll, L[1] / ll, L[2] / ll];
+  var Hv = [L[0], L[1], L[2] + 1], hl = Math.hypot(Hv[0], Hv[1], Hv[2]); Hv = [Hv[0] / hl, Hv[1] / hl, Hv[2] / hl];
+  var out = g.createImageData(W, Hh), o = out.data, sc = 3.2;
+  for (y = 1; y < Hh - 1; y++) for (x = 1; x < W - 1; x++) {
+    j = y * W + x; var a = A[j]; if (a <= 0.003) continue;
+    var gx = (Hm[j + 1] - Hm[j - 1]) * sc, gy = (Hm[j + W] - Hm[j - W]) * sc, nl = Math.hypot(gx, gy, 1);
+    var nx = -gx / nl, ny = -gy / nl, nz = 1 / nl;
+    var dif = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+    var sp = Math.pow(Math.max(0, nx * Hv[0] + ny * Hv[1] + nz * Hv[2]), 22) * 0.55;
+    var lv = 0.62 + 0.62 * dif;
+    o[j * 4] = clamp(THREAD[0] * lv + 240 * sp, 0, 255);
+    o[j * 4 + 1] = clamp(THREAD[1] * lv + 184 * sp, 0, 255);
+    o[j * 4 + 2] = clamp(THREAD[2] * lv + 180 * sp, 0, 255);
+    o[j * 4 + 3] = Math.round(clamp(a, 0, 1) * 255);
+  }
+  g.clearRect(0, 0, W, Hh); g.putImageData(out, 0, 0);
+
+  // 5. cień koronki (przesunięty w dół, miękki) — osobny pasek
+  var sh = new Float32Array(W * Hh), offY = Math.round(1.6 * K), offX = Math.round(0.6 * K);
+  for (y = 0; y < Hh; y++) for (x = 0; x < W; x++) { var sy = y - offY, sx = x - offX; if (sy >= 0 && sx >= 0) sh[y * W + x] = A[sy * W + sx]; }
+  // pod klapką (y < 0) też cień krawędzi papieru
+  for (y = 0; y < Y(0.8); y++) for (x = 0; x < W; x++) sh[y * W + x] = Math.max(sh[y * W + x], 0.0);
+  sh = boxBlur(sh, W, Hh, 1.5 * K);
+  var sC = document.createElement('canvas'); sC.width = W; sC.height = Hh;
+  var sg = sC.getContext('2d'), so = sg.createImageData(W, Hh);
+  for (j = 0; j < W * Hh; j++) { so.data[j * 4] = 22; so.data[j * 4 + 1] = 1; so.data[j * 4 + 2] = 6; so.data[j * 4 + 3] = Math.round(clamp(sh[j] * 0.85, 0, 1) * 255); }
+  sg.putImageData(so, 0, 0);
+
+  var files = { 'flap-lace.webp': c.toDataURL('image/webp', 0.92), 'flap-lace-shadow.webp': sC.toDataURL('image/webp', 0.9) };
+  var prev = document.getElementById('prev'), links = document.getElementById('links');
+  ['flap-lace-shadow.webp', 'flap-lace.webp'].forEach(function (n) { var im = new Image(); im.src = files[n]; prev.appendChild(im); var a = document.createElement('a'); a.href = files[n]; a.download = n; a.textContent = 'Pobierz ' + n; links.appendChild(a); });
+  window.__lace = { files: files, meta: { len: LEN, scale: K, top: TOP, height: HCSS, band: B, scallop: R } };
+  status.textContent = 'gotowe';
+  document.title = 'GOTOWE';
+})().catch(function (e) { document.getElementById('status').textContent = 'błąd: ' + e; window.__laceError = String(e && e.stack || e); });
+</script>
+</body>
+</html>
