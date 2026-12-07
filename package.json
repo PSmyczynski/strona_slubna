@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check:envelope": "node tools/overlap-check.mjs"
+    "check:envelope": "node tools/overlap-check.mjs",
+    "make:share": "node tools/make-share-images.mjs"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.6",
