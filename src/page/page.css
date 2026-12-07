@@ -67,7 +67,7 @@
   filter: drop-shadow(0 -1px 1px rgba(30,32,16,.25)); }
 .hero__env-seal { position: absolute; z-index: 1; left: calc(50% - var(--w) * .09); top: 66%; width: calc(var(--w) * .18); height: auto; }
 /* szałwiowe serce z datą, wsunięte do kieszeni (nad kartą, pod przodem koperty) — kształt maską SVG, cień filtrem rodzica */
-.hero__heart { z-index: 3; left: calc(50% - var(--w) * .2); top: calc(var(--w) * .03); width: calc(var(--w) * .4); aspect-ratio: 10 / 9;
+.hero__heart { z-index: 3; left: calc(50% - var(--w) * .2); top: calc(var(--w) * .08); width: calc(var(--w) * .4); aspect-ratio: 10 / 9;
   filter: drop-shadow(0 4px 6px rgba(30,32,16,.3)); }
 .hero__heart::before, .hero__heart::after { content: ""; position: absolute; inset: 0; }
 .hero__heart::before { background: radial-gradient(circle at 34% 26%, #b3bea3, #8a9877 50%, #6f7c5c);
