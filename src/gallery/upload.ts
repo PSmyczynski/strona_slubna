@@ -1,5 +1,5 @@
 import type { Photo } from "../api/types";
-import { UnsupportedImageError } from "./resize";
+import { isHeicFile, UnsupportedImageError } from "./resize";
 import type { resizeToJpeg } from "./resize";
 
 export interface UploadDeps {
@@ -14,11 +14,13 @@ export interface UploadResult {
   failed: string[];
   /** Podzbiór `failed`: pliki w nieobsługiwanym formacie (np. HEIC). */
   unsupported: string[];
+  /** Podzbiór `unsupported`: HEIC/HEIF, których ta przeglądarka nie otworzyła (osobna podpowiedź dla gościa). */
+  heic: string[];
 }
 
 /** Sekwencyjnie; błąd jednego pliku nie przerywa pozostałych. onProgress po każdym pliku. */
 export async function uploadQueue(files: File[], deps: UploadDeps): Promise<UploadResult> {
-  const result: UploadResult = { ok: [], failed: [], unsupported: [] };
+  const result: UploadResult = { ok: [], failed: [], unsupported: [], heic: [] };
   const total = files.length;
   for (let i = 0; i < total; i++) {
     const file = files[i];
@@ -27,7 +29,10 @@ export async function uploadQueue(files: File[], deps: UploadDeps): Promise<Uplo
       result.ok.push(await deps.upload(b64));
     } catch (err) {
       result.failed.push(file.name);
-      if (err instanceof UnsupportedImageError) result.unsupported.push(file.name);
+      if (err instanceof UnsupportedImageError) {
+        result.unsupported.push(file.name);
+        if (isHeicFile(file)) result.heic.push(file.name);
+      }
     }
     deps.onProgress(i + 1, total);
   }

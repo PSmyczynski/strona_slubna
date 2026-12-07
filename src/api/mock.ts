@@ -21,9 +21,22 @@ export function createMockApi(): Api {
       plusOne: false, bus: false, lodging: false, response: null,
     }],
   ]);
-  const photos: Photo[] = [];
   const samples = ["ceremony-lace", "reception-hall", "flowers-paper", "candles-brick"];
+  const tokens = new Map<string, string>();
   let counter = 0;
+  const mkPhoto = (name: string, author: string, createdAt: string): Photo => ({
+    id: `mock-${++counter}`,
+    thumbUrl: `${base()}img/${name}-828.webp`,
+    fullUrl: `${base()}img/${name}-1920.webp`,
+    downloadUrl: `${base()}img/${name}-1920.webp`,
+    author,
+    createdAt,
+  });
+  // przykładowa galeria (54 zdjęcia > jedna porcja siatki), żeby dało się sprawdzić „Pokaż więcej” i przewijanie
+  const authors = ["Kasia ze stolika 5", "Wujek Zbyszek", "Ola", "", "Marek i Ania"];
+  const photos: Photo[] = Array.from({ length: 54 }, (_, i) =>
+    mkPhoto(samples[i % samples.length], authors[i % authors.length], new Date(Date.UTC(2028, 7, 18, 22, 0) - i * 240_000).toISOString()),
+  );
 
   const get = (code: string) => invitations.get(code.toUpperCase());
 
@@ -43,20 +56,22 @@ export function createMockApi(): Api {
     },
     async listPhotos() {
       await delay();
-      return [...photos];
+      return photos.map((p) => ({ ...p }));
     },
     async uploadPhoto(_code, file) {
       await delay();
-      const name = samples[counter % samples.length];
-      const photo: Photo = {
-        id: `mock-${++counter}`,
-        thumbUrl: `${base()}img/${name}-828.webp`,
-        fullUrl: `${base()}img/${name}-1920.webp`,
-        author: file.author,
-        createdAt: new Date().toISOString(),
-      };
-      photos.push(photo);
-      return photo;
+      const photo = mkPhoto(samples[counter % samples.length], file.author, new Date().toISOString());
+      photos.unshift(photo);
+      const deleteToken = `tok-${photo.id}`;
+      tokens.set(photo.id, deleteToken);
+      return { ...photo, deleteToken };
+    },
+    async deletePhoto(_code, id, token) {
+      await delay();
+      if (tokens.get(id) !== token) throw new ApiError("forbidden", "forbidden");
+      const i = photos.findIndex((p) => p.id === id);
+      if (i >= 0) photos.splice(i, 1);
+      tokens.delete(id);
     },
   };
 }

@@ -6,9 +6,12 @@
  *   GET  ?action=invitation&code=X          -> { ok:true, invitation } | { ok:false, error }
  *   POST {action:"rsvp", code, response}    -> { ok:true, submittedAt } | { ok:false, error }
  *   GET  ?action=photos&code=X              -> { ok:true, photos:[Photo] } | { ok:false, error }
- *   POST {action:"photo", code, base64, mime:"image/jpeg", author} -> { ok:true, photo:Photo } | { ok:false, error }
- * Photo = { id, thumbUrl, fullUrl, author, createdAt }. Zdjęcia: kod zaproszenia LUB EVENT_CODE, inaczej forbidden;
- * brak PHOTOS_FOLDER_ID / błąd Dysku / zły plik lub >4 MB -> server; limit 60 na kod / 10 min -> rate_limited.
+ *   POST {action:"photo", code, base64, mime:"image/jpeg", author, uploadId?} -> { ok:true, photo:Photo+deleteToken }
+ *   POST {action:"photoDelete", code, id, token} -> { ok:true } | { ok:false, error: forbidden | not_found | ... }
+ * Photo = { id, author, createdAt } (adresy miniatur strona składa z id). Zdjęcia: kod zaproszenia LUB EVENT_CODE,
+ * inaczej forbidden; brak PHOTOS_FOLDER_ID / błąd Dysku / zły plik lub >4 MB -> server; limit 60 na kod / 10 min
+ * (kod wydarzenia: 300) -> rate_limited. Ten sam uploadId przez godzinę zwraca to samo zdjęcie (ponowienie bez duplikatu).
+ * deleteToken = HMAC(id) — tylko urządzenie, które wysłało zdjęcie, może je usunąć.
  * Panel: POST {action:"admin", op, token?...} — patrz sekcja „Panel administratora” niżej.
  * Błędy: not_found | deadline | forbidden | rate_limited | server
  */
@@ -87,7 +90,8 @@ function findLatestResponse_(code) {
   return null;
 }
 
-function findInvitation_(code) {
+/** Zaproszenie bez odpowiedzi RSVP (czyta tylko zakładkę Zaproszenia) albo null. */
+function findInvitationBasic_(code) {
   if (!code) return null;
   var rows = readInvitationRows_();
   for (var i = 0; i < rows.length; i++) {
@@ -95,12 +99,16 @@ function findInvitation_(code) {
       if (isDeletedRow(rows[i])) return null; // usunięte = nie istnieje (kody nie są używane ponownie)
       var inv = rowToInvitation(rows[i], null);
       inv.code = code;
-      if (inv.people.length === 0) return null;
-      inv.response = findLatestResponse_(code);
-      return inv;
+      return inv.people.length === 0 ? null : inv;
     }
   }
   return null;
+}
+
+function findInvitation_(code) {
+  var inv = findInvitationBasic_(code);
+  if (inv) inv.response = findLatestResponse_(code);
+  return inv;
 }
 
 function warsawDateGas_(now) {
@@ -138,6 +146,7 @@ function doPost(e) {
     var code = normalizeCode_(body && body.code);
     if (!code) return fail_("not_found");
     if (body.action === "photo") return handlePhotoUpload_(code, body);
+    if (body.action === "photoDelete") return handlePhotoDelete_(code, body);
     if (!checkRate_(code)) return fail_("rate_limited");
 
     if (body.action === "rsvp") return handleRsvp_(code, body.response);
@@ -190,6 +199,12 @@ function handleRsvp_(code, response) {
 }
 
 // ---- Galeria zdjęć ----
+// Spis zdjęć to zakładka „Zdjęcia” (Czas | ID | Autor | Kod | Usunięte), dopisywana przy każdej wysyłce. Lista dla
+// gości czyta tylko ją (jeden odczyt arkusza, bez przeglądania Dysku) i trzyma wynik 30 s w cache, w częściach
+// < 100 KB — dzięki temu galeria działa szybko także przy tysiącach zdjęć. Ukrycie zdjęcia: cokolwiek w kolumnie
+// „Usunięte” (albo kosz na Dysku i menu Wesele → Uzgodnij zdjęcia z Dyskiem).
+
+var SHEET_PHOTOS = "Zdjęcia";
 
 /** prefix: "rlp_" = wysyłki, "rll_" = odczyty listy (osobne liczniki); kod wydarzenia ma wyższe limity. */
 function photoRate_(code, prefix, isEvent) {
@@ -204,79 +219,153 @@ function isEventCode_(code) {
   return e !== "" && normalizeEventCode(code) === e;
 }
 
+/** Klucz listy w cache (liczba części); części to `<klucz>_0`, `<klucz>_1`… */
 function photoListCacheKey_() {
-  return "pl_" + prop_("PHOTOS_FOLDER_ID");
+  return "pl2_" + prop_("PHOTOS_FOLDER_ID");
 }
 
-function photoUrl_(id, width) {
-  return "https://drive.google.com/thumbnail?id=" + encodeURIComponent(id) + "&sz=w" + width;
-}
-
-function toPhoto_(file) {
-  var id = file.getId();
-  return {
-    id: id,
-    thumbUrl: photoUrl_(id, 600),
-    fullUrl: photoUrl_(id, 2000),
-    author: file.getDescription() || "",
-    createdAt: file.getDateCreated().toISOString(),
-  };
-}
-
-/** Zwraca { folder } albo { error } (forbidden / server). Kolejność: dostęp, potem folder. */
-function photoContext_(code) {
-  var inv = findInvitation_(code);
+/**
+ * Dostęp do galerii: { isEvent, inv } albo { error: "forbidden" }. Kod wydarzenia nie czyta arkusza;
+ * kod osobisty czyta tylko zakładkę Zaproszenia (bez odpowiedzi RSVP).
+ */
+function photoAccess_(code) {
+  var isEvent = isEventCode_(code);
+  var inv = isEvent ? null : findInvitationBasic_(code);
   if (!photoAccessOk(code, prop_("EVENT_CODE"), !!inv)) return { error: "forbidden" };
+  return { isEvent: isEvent, inv: inv };
+}
+
+/** Folder zdjęć na Dysku albo null (brak PHOTOS_FOLDER_ID / brak dostępu). */
+function photoFolder_() {
   var folderId = prop_("PHOTOS_FOLDER_ID");
   if (!folderId) {
     console.error("Brak właściwości PHOTOS_FOLDER_ID");
-    return { error: "server" };
+    return null;
   }
   try {
-    return { folder: DriveApp.getFolderById(folderId), inv: inv };
+    return DriveApp.getFolderById(folderId);
   } catch (err) {
     console.error(err);
-    return { error: "server" };
+    return null;
   }
 }
 
-function handlePhotoList_(code) {
-  var ctx = photoContext_(code);
-  if (ctx.error) return fail_(ctx.error);
-  if (!photoRate_(code, "rll_", isEventCode_(code))) return fail_("rate_limited");
+/** Zakładka „Zdjęcia”; z create = true tworzy ją z nagłówkiem (pod blokadą — dwie pierwsze wysyłki naraz). */
+function photoSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_PHOTOS);
+  if (sheet || !create) return sheet;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return null;
+  try {
+    sheet = ss.getSheetByName(SHEET_PHOTOS);
+    if (!sheet) {
+      sheet = ss.insertSheet(SHEET_PHOTOS);
+      sheet.appendRow(PHOTO_HEADERS);
+    }
+    return sheet;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Wiersze zakładki „Zdjęcia” bez nagłówka. */
+function photoRows_(sheet) {
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, PHOTO_HEADERS.length).getValues();
+}
+
+/** Lista z cache albo null (brak, wygasła albo brakuje którejś części). */
+function readPhotoListCache_() {
   var cache = CacheService.getScriptCache();
   var key = photoListCacheKey_();
-  var cached = cache.get(key);
-  if (cached) {
-    try {
-      return jsonOut_({ ok: true, photos: JSON.parse(cached) });
-    } catch (err) {
-      /* zepsuty wpis — odbuduj */
+  var n = Number(cache.get(key) || 0);
+  if (!(n > 0)) return null;
+  var keys = [];
+  for (var i = 0; i < n; i++) keys.push(key + "_" + i);
+  var parts = cache.getAll(keys);
+  var json = "";
+  for (var j = 0; j < n; j++) {
+    if (parts[keys[j]] == null) return null;
+    json += parts[keys[j]];
+  }
+  try {
+    return JSON.parse(json);
+  } catch (err) {
+    return null; // zepsuty wpis — odbuduj z arkusza
+  }
+}
+
+function writePhotoListCache_(photos) {
+  var chunks = splitChunks(asciiJson(photos), PHOTO_LIST_CHUNK_CHARS);
+  if (chunks.length > PHOTO_LIST_MAX_CHUNKS) return;
+  var key = photoListCacheKey_();
+  var values = {};
+  chunks.forEach(function (c, i) {
+    values[key + "_" + i] = c;
+  });
+  var cache = CacheService.getScriptCache();
+  cache.putAll(values, PHOTO_LIST_CACHE_SEC);
+  cache.put(key, String(chunks.length), PHOTO_LIST_CACHE_SEC); // na końcu: bez licznika nikt nie czyta części
+}
+
+function invalidatePhotoList_() {
+  CacheService.getScriptCache().remove(photoListCacheKey_());
+}
+
+/** Sekret tokenów usuwania zdjęć — tworzony raz, przy pierwszym zdjęciu (pod blokadą). */
+function photoSecret_() {
+  var props = PropertiesService.getScriptProperties();
+  var s = props.getProperty("PHOTO_TOKEN_SECRET");
+  if (s) return s;
+  var lock = LockService.getScriptLock();
+  var locked = lock.tryLock(10000);
+  try {
+    s = props.getProperty("PHOTO_TOKEN_SECRET");
+    if (!s) {
+      s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "").toLowerCase();
+      props.setProperty("PHOTO_TOKEN_SECRET", s);
     }
+    return s;
+  } finally {
+    if (locked) lock.releaseLock();
   }
-  var items = [];
-  var files = ctx.folder.getFiles();
-  while (files.hasNext()) {
-    var f = files.next();
-    if (f.isTrashed()) continue;
-    var photo = toPhoto_(f);
-    items.push({ t: new Date(photo.createdAt).getTime(), p: photo });
+}
+
+function photoDeleteToken_(id) {
+  return hmacHex_("photo:" + id, photoSecret_());
+}
+
+function handlePhotoList_(code) {
+  var ctx = photoAccess_(code);
+  if (ctx.error) return fail_(ctx.error);
+  if (!photoRate_(code, "rll_", ctx.isEvent)) return fail_("rate_limited");
+  var photos = readPhotoListCache_();
+  if (!photos) {
+    photos = photoListFromRows(photoRows_(photoSheet_(false)));
+    writePhotoListCache_(photos);
   }
-  items.sort(function (a, b) {
-    return b.t - a.t;
-  });
-  var photos = items.map(function (x) {
-    return x.p;
-  });
-  var json = JSON.stringify(photos);
-  if (json.length <= PHOTO_LIST_CACHE_MAX_BYTES) cache.put(key, json, PHOTO_LIST_CACHE_SEC);
   return jsonOut_({ ok: true, photos: photos });
 }
 
 function handlePhotoUpload_(code, body) {
-  var ctx = photoContext_(code);
+  var ctx = photoAccess_(code);
   if (ctx.error) return fail_(ctx.error);
-  if (!photoRate_(code, "rlp_", isEventCode_(code))) return fail_("rate_limited");
+  var cache = CacheService.getScriptCache();
+  var uploadKey = validUploadId(body.uploadId) ? "upk_" + code + "_" + body.uploadId : "";
+  if (uploadKey) {
+    var prev = cache.get(uploadKey);
+    if (prev) {
+      try {
+        return jsonOut_({ ok: true, photo: JSON.parse(prev) }); // ponowienie: zdjęcie już jest
+      } catch (err) {
+        /* zepsuty wpis — wysyłamy normalnie */
+      }
+    }
+  }
+  if (!photoRate_(code, "rlp_", ctx.isEvent)) return fail_("rate_limited");
+  var folder = photoFolder_();
+  if (!folder) return fail_("server");
   var b64 = body.base64;
   if (typeof b64 !== "string" || !b64 || b64.length > MAX_PHOTO_BASE64) return fail_("server", "Nieprawidłowe zdjęcie");
   if (body.mime !== "image/jpeg") return fail_("server", "Tylko JPEG");
@@ -293,11 +382,95 @@ function handlePhotoUpload_(code, body) {
   var author = String(body.author == null ? "" : body.author).trim().slice(0, 100);
   if (!author && ctx.inv) author = ctx.inv.envelopeName;
   var now = new Date();
-  var file = ctx.folder.createFile(Utilities.newBlob(bytes, "image/jpeg", photoFileName(now, author)));
+  var file = folder.createFile(Utilities.newBlob(bytes, "image/jpeg", photoFileName(now, author)));
   file.setDescription(author);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  CacheService.getScriptCache().remove(photoListCacheKey_()); // uploader od razu widzi swoje zdjęcie
-  return jsonOut_({ ok: true, photo: toPhoto_(file) });
+  var id = file.getId();
+  var sheet = photoSheet_(true);
+  if (sheet) sheet.appendRow([now, id, safeCell(author), code, ""]); // appendRow jest atomowe — bez blokady
+  else console.error("Brak zakładki Zdjęcia — zdjęcie " + id + " nie trafiło na listę (napraw: Uzgodnij zdjęcia z Dyskiem)");
+  invalidatePhotoList_(); // wszyscy od razu widzą nowe zdjęcie
+  var photo = { id: id, author: author, createdAt: now.toISOString(), deleteToken: photoDeleteToken_(id) };
+  if (uploadKey) cache.put(uploadKey, JSON.stringify(photo), PHOTO_UPLOAD_KEY_SEC);
+  return jsonOut_({ ok: true, photo: photo });
+}
+
+/** Usunięcie zdjęcia przez gościa, który je wysłał (token z odpowiedzi na wysyłkę, trzymany w jego przeglądarce). */
+function handlePhotoDelete_(code, body) {
+  var ctx = photoAccess_(code);
+  if (ctx.error) return fail_(ctx.error);
+  if (!photoRate_(code, "rlp_", ctx.isEvent)) return fail_("rate_limited");
+  var id = typeof body.id === "string" ? body.id : "";
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(id) || !safeEqual(body.token, photoDeleteToken_(id))) return fail_("forbidden");
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return fail_("server", "Zajęte, spróbuj ponownie");
+  try {
+    var sheet = photoSheet_(false);
+    var rows = photoRows_(sheet);
+    var hit = -1;
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][1]).trim() === id && String(rows[i][4]).trim() === "") {
+        hit = i;
+        break;
+      }
+    }
+    if (hit < 0) return fail_("not_found");
+    sheet.getRange(hit + 2, PHOTO_HEADERS.indexOf("Usunięte") + 1).setValues([["usunięte przez gościa " + new Date().toISOString()]]);
+  } finally {
+    lock.releaseLock();
+  }
+  try {
+    DriveApp.getFileById(id).setTrashed(true);
+  } catch (err) {
+    console.error(err); // wiersz i tak ukrywa zdjęcie na stronie
+  }
+  invalidatePhotoList_();
+  return jsonOut_({ ok: true });
+}
+
+/**
+ * Menu Wesele → Uzgodnij zdjęcia z Dyskiem: zdjęcia z kosza (albo skasowane) dostają wpis w „Usunięte”,
+ * a pliki wrzucone ręcznie do folderu trafiają na listę. Zwraca { added, hidden }.
+ */
+function syncPhotoIndex_() {
+  var folder = photoFolder_();
+  if (!folder) throw new Error("Brak folderu zdjęć — sprawdź właściwość PHOTOS_FOLDER_ID");
+  var sheet = photoSheet_(true);
+  if (!sheet) throw new Error("Nie udało się utworzyć zakładki „Zdjęcia” — spróbuj ponownie");
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error("Arkusz jest zajęty — spróbuj ponownie za chwilę");
+  try {
+    var files = {};
+    var it = folder.getFiles();
+    while (it.hasNext()) {
+      var f = it.next();
+      files[f.getId()] = f;
+    }
+    var col = PHOTO_HEADERS.indexOf("Usunięte") + 1;
+    var known = {};
+    var hidden = 0;
+    photoRows_(sheet).forEach(function (r, i) {
+      var id = String(r[1]).trim();
+      if (!id) return;
+      known[id] = true;
+      var file = files[id];
+      if (String(r[4]).trim() === "" && (!file || file.isTrashed())) {
+        sheet.getRange(i + 2, col).setValues([["kosz na Dysku"]]);
+        hidden++;
+      }
+    });
+    var added = 0;
+    Object.keys(files).forEach(function (id) {
+      var file = files[id];
+      if (known[id] || file.isTrashed()) return;
+      sheet.appendRow([file.getDateCreated(), id, safeCell(file.getDescription() || ""), "", ""]);
+      added++;
+    });
+    invalidatePhotoList_();
+    return { added: added, hidden: hidden };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ---- Panel administratora ----

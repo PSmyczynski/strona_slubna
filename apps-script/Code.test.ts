@@ -12,21 +12,30 @@ function setup(props: Record<string, string> = {}) {
     ["DEL9999", "Usunięci", "Ewa", "", "", "", "", "", "", "", "", "", "", "", "", "2027-05-01"],
   ];
   const resp: Row[] = [["Czas", "Kod", "Zaproszenie", "Obecni", "Nieobecni", "Os", "Bus", "M", "P", "N", "ON", "UN", "U", "Aktualna", "JSON"]];
-  const mkSheet = (rows: Row[]) => ({
+  /** Odczyty zakładek (getValues) — sprawdza, że galeria nie czyta arkusza zaproszeń bez potrzeby. */
+  const reads: Record<string, number> = {};
+  const mkSheet = (rows: Row[], name = "") => ({
     getLastRow: () => rows.length,
-    getDataRange: () => ({ getValues: () => rows }),
+    getDataRange: () => ({ getValues: () => ((reads[name] = (reads[name] ?? 0) + 1), rows) }),
     getRange: (r: number, c: number, n = 1, w = 1) => ({
-      getValues: () => rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + w)),
+      getValues: () => ((reads[name] = (reads[name] ?? 0) + 1), rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + w))),
       setValues: (v: Row[]) => v.forEach((x, i) => x.forEach((y, j) => (rows[r - 1 + i][c - 1 + j] = y))),
     }),
     appendRow: (x: Row) => void rows.push(x),
   });
+  /** Zakładka „Zdjęcia” powstaje dopiero przy pierwszym zdjęciu (insertSheet) albo z menu. */
+  const sheets: { photos: Row[] | null } = { photos: null };
   const drive: any[] = [];
   const cache = new Map<string, string>();
   const expiry = new Map<string, number>();
   const clock = { now: 1_800_000_000_000 }; // wielokrotność 600000 = początek okna 10 min
   const alive = (k: string) => cache.has(k) && (expiry.get(k) ?? Infinity) > clock.now;
   const driveListings = { n: 0 };
+  const cachePut = (k: string, v: string, ttl?: number) => {
+    if (v.length > 100 * 1024) throw new Error("CacheService: wartość > 100 KB");
+    cache.set(k, v);
+    if (ttl) expiry.set(k, clock.now + ttl * 1000); else expiry.delete(k);
+  };
   const sandbox: any = {
     module: undefined,
     console,
@@ -35,17 +44,25 @@ function setup(props: Record<string, string> = {}) {
       createTextOutput: (s: string) => ({ s, setMimeType() { return this; } }),
     },
     SpreadsheetApp: {
-      getActiveSpreadsheet: () => ({ getSheetByName: (n: string) => (n === "Zaproszenia" ? mkSheet(inv) : n === "Odpowiedzi" ? mkSheet(resp) : null) }),
+      getActiveSpreadsheet: () => ({
+        getSheetByName: (n: string) =>
+          n === "Zaproszenia" ? mkSheet(inv, n) : n === "Odpowiedzi" ? mkSheet(resp, n) : n === "Zdjęcia" && sheets.photos ? mkSheet(sheets.photos, n) : null,
+        insertSheet: (n: string) => {
+          if (n !== "Zdjęcia") throw new Error("nieoczekiwana zakładka " + n);
+          sheets.photos = [];
+          return mkSheet(sheets.photos, n);
+        },
+      }),
       flush() {},
     },
     CacheService: {
       getScriptCache: () => ({
         get: (k: string) => (alive(k) ? cache.get(k)! : null),
-        put: (k: string, v: string, ttl?: number) => {
-          cache.set(k, v);
-          if (ttl) expiry.set(k, clock.now + ttl * 1000); else expiry.delete(k);
-        },
+        getAll: (keys: string[]) => Object.fromEntries(keys.filter(alive).map((k) => [k, cache.get(k)!])),
+        put: cachePut,
+        putAll: (o: Record<string, string>, ttl?: number) => Object.entries(o).forEach(([k, v]) => cachePut(k, v, ttl)),
         remove: (k: string) => void (cache.delete(k), expiry.delete(k)),
+        removeAll: (keys: string[]) => keys.forEach((k) => (cache.delete(k), expiry.delete(k))),
       }),
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -57,6 +74,11 @@ function setup(props: Record<string, string> = {}) {
       formatDate: () => "2028-01-01", base64Decode: (b: string) => Array.from(Buffer.from(b, "base64")).map((x) => (x > 127 ? x - 256 : x)), newBlob: (bytes: number[], mime: string, name: string) => ({ bytes, mime, name }) },
     DriveApp: {
       Access: { ANYONE_WITH_LINK: "LINK" }, Permission: { VIEW: "VIEW" },
+      getFileById: (id: string) => {
+        const f = drive.find((x) => x.id === id);
+        if (!f) throw new Error("Brak pliku " + id);
+        return f;
+      },
       getFolderById: (id: string) => {
         if (id !== "FOLDER") throw new Error("Brak folderu");
         return {
@@ -65,7 +87,7 @@ function setup(props: Record<string, string> = {}) {
             const f: any = { id: "f" + (drive.length + 1), blob, desc: "", sharing: null, created: new Date("2028-08-18T12:00:00Z"),
               getId() { return this.id; }, getDescription() { return this.desc; }, setDescription(d: string) { this.desc = d; },
               setSharing(a: string, p: string) { this.sharing = [a, p]; }, getDateCreated() { this.dateCalls = (this.dateCalls ?? 0) + 1; return this.created; },
-              trashed: false, isTrashed() { return this.trashed; } };
+              trashed: false, isTrashed() { return this.trashed; }, setTrashed(b: boolean) { this.trashed = b; } };
             drive.push(f); return f;
           },
         };
@@ -78,7 +100,7 @@ function setup(props: Record<string, string> = {}) {
   sandbox.nowMs_ = () => clock.now;
   const get = (p: Record<string, string>) => JSON.parse(sandbox.doGet({ parameter: p }).s);
   const post = (b: unknown) => JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify(b) } }).s);
-  return { get, post, resp, drive, inv, props, sandbox, cache, clock, driveListings };
+  return { get, post, resp, drive, inv, props, sandbox, cache, clock, driveListings, sheets, reads };
 }
 
 const answer = (yes = true) => ({
@@ -133,20 +155,40 @@ describe("zdjęcia", () => {
   const up = (code: string, extra: Record<string, unknown> = {}) =>
     ({ action: "photo", code, base64: jpeg, mime: "image/jpeg", author: "Anna", ...extra });
 
-  it("kod wydarzenia dodaje zdjęcie: nazwa, opis, udostępnienie, odpowiedź", () => {
+  it("kod wydarzenia dodaje zdjęcie: nazwa, opis, udostępnienie, odpowiedź (krótka, z tokenem usunięcia)", () => {
     const t = setup(props);
     const r = t.post(up("wesele28"));
     expect(r.ok).toBe(true);
-    expect(r.photo).toMatchObject({
-      id: "f1", author: "Anna",
-      thumbUrl: "https://drive.google.com/thumbnail?id=f1&sz=w600",
-      fullUrl: "https://drive.google.com/thumbnail?id=f1&sz=w2000",
-    });
-    expect(typeof r.photo.createdAt).toBe("string");
+    expect(Object.keys(r.photo).sort()).toEqual(["author", "createdAt", "deleteToken", "id"]);
+    expect(r.photo).toMatchObject({ id: "f1", author: "Anna" });
+    expect(new Date(r.photo.createdAt).toISOString()).toBe(r.photo.createdAt);
+    expect(r.photo.deleteToken).toMatch(/^[0-9a-f]{64}$/);
     expect(t.drive[0].desc).toBe("Anna");
     expect(t.drive[0].sharing).toEqual(["LINK", "VIEW"]);
     expect(t.drive[0].blob.name).toMatch(/^\d{8}-\d{6}_Anna\.jpg$/);
     expect(t.drive[0].blob.mime).toBe("image/jpeg");
+  });
+  it("wysyłka dopisuje zdjęcie do zakładki „Zdjęcia” (tworzy ją z nagłówkiem)", () => {
+    const t = setup(props);
+    t.post(up("WESELE28"));
+    t.post(up("ABC2345", { author: "" }));
+    const rows = t.sheets.photos!;
+    expect(rows[0]).toEqual(["Czas", "ID", "Autor", "Kod", "Usunięte"]);
+    expect(rows.slice(1).map((r) => r.slice(1))).toEqual([
+      ["f1", "Anna", "WESELE28", ""],
+      ["f2", "Kowalscy", "ABC2345", ""],
+    ]);
+    expect(Object.prototype.toString.call(rows[1][0])).toBe("[object Date]"); // Date z kontekstu skryptu (inny realm)
+  });
+  it("ten sam uploadId (ponowienie po zerwanym połączeniu) nie tworzy duplikatu", () => {
+    const t = setup(props);
+    const a = t.post(up("WESELE28", { uploadId: "u-1234567890" }));
+    const b = t.post(up("WESELE28", { uploadId: "u-1234567890" }));
+    expect(b).toEqual(a);
+    expect(t.drive).toHaveLength(1);
+    expect(t.sheets.photos!).toHaveLength(2);
+    // klucz należy do kodu — inny kod z tym samym uploadId dostaje własne zdjęcie
+    expect(t.post(up("ABC2345", { uploadId: "u-1234567890" })).photo.id).toBe("f2");
   });
   it("zaproszenie bez podpisu -> autor to nazwa z koperty", () => {
     const t = setup(props);
@@ -163,9 +205,10 @@ describe("zdjęcia", () => {
     expect(t.post(up("WESELE28")).error).toBe("forbidden");
     expect(t.post(up("ABC2345")).ok).toBe(true);
   });
-  it("brak PHOTOS_FOLDER_ID lub zły folder -> server", () => {
+  it("brak PHOTOS_FOLDER_ID lub zły folder -> server przy wysyłce; lista z arkusza działa bez Dysku", () => {
     expect(setup({ EVENT_CODE: "WESELE28" }).post(up("WESELE28"))).toMatchObject({ ok: false, error: "server" });
-    expect(setup({ EVENT_CODE: "WESELE28", PHOTOS_FOLDER_ID: "ZLY" }).get({ action: "photos", code: "WESELE28" }).error).toBe("server");
+    expect(setup({ EVENT_CODE: "WESELE28", PHOTOS_FOLDER_ID: "ZLY" }).post(up("WESELE28")).error).toBe("server");
+    expect(setup({ EVENT_CODE: "WESELE28", PHOTOS_FOLDER_ID: "ZLY" }).get({ action: "photos", code: "WESELE28" })).toEqual({ ok: true, photos: [] });
   });
   it("za duży base64 (>4 MB), zły mime i nie-JPEG -> server", () => {
     const t = setup(props);
@@ -175,15 +218,33 @@ describe("zdjęcia", () => {
     expect(t.post(up("WESELE28", { base64: "" })).error).toBe("server");
     expect(t.drive).toHaveLength(0);
   });
-  it("lista: od najnowszych, z autorem", () => {
+  it("lista: z zakładki „Zdjęcia”, od najnowszych, krótkie wpisy bez tokenów", () => {
     const t = setup(props);
     t.post(up("WESELE28", { author: "Pierwszy" }));
     t.post(up("WESELE28", { author: "Drugi" }));
-    t.drive[1].created = new Date("2028-08-18T13:00:00Z");
+    t.sheets.photos![1][0] = new Date("2028-08-18T12:00:00Z");
+    t.sheets.photos![2][0] = new Date("2028-08-18T13:00:00Z");
     const r = t.get({ action: "photos", code: "WESELE28" });
     expect(r.ok).toBe(true);
-    expect(r.photos.map((p: any) => p.author)).toEqual(["Drugi", "Pierwszy"]);
-    expect(r.photos[0].thumbUrl).toContain("sz=w600");
+    expect(r.photos).toEqual([
+      { id: "f2", author: "Drugi", createdAt: "2028-08-18T13:00:00.000Z" },
+      { id: "f1", author: "Pierwszy", createdAt: "2028-08-18T12:00:00.000Z" },
+    ]);
+  });
+  it("lista: nie przegląda Dysku, a dla kodu wydarzenia nie czyta zaproszeń ani odpowiedzi", () => {
+    const t = setup(props);
+    t.post(up("WESELE28"));
+    t.driveListings.n = 0;
+    for (const k of Object.keys(t.reads)) delete t.reads[k];
+    expect(t.get({ action: "photos", code: "WESELE28" }).photos).toHaveLength(1);
+    expect(t.driveListings.n).toBe(0);
+    expect(t.reads["Zaproszenia"] ?? 0).toBe(0);
+    expect(t.reads["Odpowiedzi"] ?? 0).toBe(0);
+  });
+  it("lista: kod osobisty nie czyta odpowiedzi RSVP", () => {
+    const t = setup(props);
+    expect(t.get({ action: "photos", code: "ABC2345" }).ok).toBe(true);
+    expect(t.reads["Odpowiedzi"] ?? 0).toBe(0);
   });
   it("limit wysyłek kodu osobistego: 60 na okno, następne okno znów pozwala", () => {
     const t = setup(props);
@@ -219,44 +280,127 @@ describe("zdjęcia", () => {
   });
   it("lista: cache 30 s (trafienie, wygaśnięcie), unieważniany po wysyłce", () => {
     const t = setup(props);
+    const sheetReads = () => t.reads["Zdjęcia"] ?? 0;
     t.post(up("WESELE28", { author: "Pierwszy" }));
     t.get({ action: "photos", code: "WESELE28" });
-    expect(t.driveListings.n).toBe(1);
+    const first = sheetReads();
     t.get({ action: "photos", code: "WESELE28" });
-    expect(t.driveListings.n).toBe(1); // z cache
+    expect(sheetReads()).toBe(first); // z cache
     t.clock.now += 31_000;
     t.get({ action: "photos", code: "WESELE28" });
-    expect(t.driveListings.n).toBe(2); // wygasł
+    expect(sheetReads()).toBeGreaterThan(first); // wygasł
+    const second = sheetReads();
     t.post(up("WESELE28", { author: "Drugi" }));
     const r = t.get({ action: "photos", code: "WESELE28" });
-    expect(t.driveListings.n).toBe(3); // unieważniony po wysyłce
+    expect(sheetReads()).toBeGreaterThan(second); // unieważniony po wysyłce
     expect(r.photos.map((p: any) => p.author)).toContain("Drugi");
   });
-  it("lista: nie cache'uje odpowiedzi > 90 KB", () => {
+  it("lista: 1500 zdjęć mieści się w cache (w częściach po < 100 KB) i wraca w całości", () => {
     const t = setup(props);
-    for (let i = 0; i < 500; i++) {
+    for (let i = 0; i < 1500; i++) {
       if (i % 250 === 0) t.clock.now += 600_000; // omiń limit wysyłek
       t.post(up("WESELE28", { author: "A".repeat(40) }));
     }
-    t.get({ action: "photos", code: "WESELE28" });
-    const before = t.driveListings.n;
-    t.get({ action: "photos", code: "WESELE28" });
-    expect(t.driveListings.n).toBe(before + 1);
+    expect(t.get({ action: "photos", code: "WESELE28" }).photos).toHaveLength(1500);
+    const before = t.reads["Zdjęcia"];
+    expect(before).toBeGreaterThan(0); // pierwsza lista z arkusza
+    const listings = t.driveListings.n;
+    const r = t.get({ action: "photos", code: "WESELE28" });
+    expect(t.driveListings.n).toBe(listings);
+    expect(t.reads["Zdjęcia"]).toBe(before); // z cache, mimo > 100 KB łącznie
+    expect(r.photos).toHaveLength(1500);
+    expect(r.photos[0].author).toBe("A".repeat(40));
   });
-  it("lista: pomija pliki z kosza", () => {
+  it("lista: brak jednej części w cache = odczyt z arkusza (bez pustej czy uciętej listy)", () => {
+    const t = setup(props);
+    for (let i = 0; i < 1000; i++) {
+      if (i % 250 === 0) t.clock.now += 600_000;
+      t.post(up("WESELE28", { author: "B".repeat(40) }));
+    }
+    t.get({ action: "photos", code: "WESELE28" });
+    const part = [...t.cache.keys()].find((k) => /^pl2_.*_1$/.test(k))!;
+    expect(part).toBeDefined();
+    t.cache.delete(part);
+    expect(t.get({ action: "photos", code: "WESELE28" }).photos).toHaveLength(1000);
+  });
+  it("lista: pomija wiersze z wpisem w kolumnie „Usunięte”", () => {
     const t = setup(props);
     t.post(up("WESELE28", { author: "Zostaje" }));
-    t.post(up("WESELE28", { author: "Usuniete" }));
-    t.drive[1].trashed = true;
+    t.post(up("WESELE28", { author: "Ukryte" }));
+    t.sheets.photos![2][4] = "TAK";
     const r = t.get({ action: "photos", code: "WESELE28" });
     expect(r.photos.map((p: any) => p.author)).toEqual(["Zostaje"]);
   });
-  it("lista: getDateCreated raz na plik", () => {
+});
+
+describe("usuwanie własnego zdjęcia", () => {
+  const props = { PHOTOS_FOLDER_ID: "FOLDER", EVENT_CODE: "WESELE28" };
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
+  const up = (code: string) => ({ action: "photo", code, base64: jpeg, mime: "image/jpeg", author: "Ola" });
+  const del = (code: string, id: string, token: string) => ({ action: "photoDelete", code, id, token });
+
+  it("ważny token: plik do kosza, wiersz oznaczony, znika z listy", () => {
     const t = setup(props);
+    const { photo } = t.post(up("WESELE28"));
     t.post(up("WESELE28"));
-    t.drive[0].dateCalls = 0;
+    t.get({ action: "photos", code: "WESELE28" }); // lista trafia do cache
+    expect(t.post(del("WESELE28", photo.id, photo.deleteToken))).toEqual({ ok: true });
+    expect(t.drive[0].trashed).toBe(true);
+    expect(t.sheets.photos![1][4]).not.toBe("");
+    expect(t.get({ action: "photos", code: "WESELE28" }).photos.map((p: any) => p.id)).toEqual(["f2"]);
+  });
+  it("zły token albo token innego zdjęcia -> forbidden, nic się nie zmienia", () => {
+    const t = setup(props);
+    const a = t.post(up("WESELE28")).photo;
+    const b = t.post(up("WESELE28")).photo;
+    expect(t.post(del("WESELE28", a.id, "0".repeat(64)))).toEqual({ ok: false, error: "forbidden" });
+    expect(t.post(del("WESELE28", a.id, b.deleteToken))).toEqual({ ok: false, error: "forbidden" });
+    expect(t.post(del("WESELE28", a.id, ""))).toEqual({ ok: false, error: "forbidden" });
+    expect(t.drive.every((f) => !f.trashed)).toBe(true);
+    expect(t.sheets.photos!.slice(1).every((r) => r[4] === "")).toBe(true);
+  });
+  it("drugie usunięcie tego samego zdjęcia -> not_found", () => {
+    const t = setup(props);
+    const p = t.post(up("WESELE28")).photo;
+    expect(t.post(del("WESELE28", p.id, p.deleteToken)).ok).toBe(true);
+    expect(t.post(del("WESELE28", p.id, p.deleteToken))).toEqual({ ok: false, error: "not_found" });
+  });
+  it("obcy kod -> forbidden (bez sprawdzania tokenu)", () => {
+    const t = setup(props);
+    const p = t.post(up("WESELE28")).photo;
+    expect(t.post(del("ZZZZZZZ", p.id, p.deleteToken))).toEqual({ ok: false, error: "forbidden" });
+    expect(t.drive[0].trashed).toBe(false);
+  });
+  it("sekret tokenów powstaje raz i zostaje we właściwościach skryptu", () => {
+    const t = setup({ PHOTOS_FOLDER_ID: "FOLDER", EVENT_CODE: "WESELE28" }); // świeży obiekt — setProperty pisze do przekazanego
+    expect(t.props.PHOTO_TOKEN_SECRET).toBeUndefined();
+    const a = t.post(up("WESELE28")).photo;
+    const secret = t.props.PHOTO_TOKEN_SECRET;
+    expect(secret).toMatch(/^[0-9a-f]{64}$/);
+    t.post(up("WESELE28"));
+    expect(t.props.PHOTO_TOKEN_SECRET).toBe(secret);
+    expect(t.post(del("WESELE28", a.id, a.deleteToken)).ok).toBe(true);
+  });
+});
+
+describe("uzgadnianie zakładki „Zdjęcia” z Dyskiem (menu)", () => {
+  const props = { PHOTOS_FOLDER_ID: "FOLDER", EVENT_CODE: "WESELE28" };
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
+  const up = (author: string) => ({ action: "photo", code: "WESELE28", base64: jpeg, mime: "image/jpeg", author });
+
+  it("ukrywa zdjęcia z kosza, dopisuje pliki dodane ręcznie na Dysk, unieważnia cache", () => {
+    const t = setup(props);
+    t.post(up("Zostaje"));
+    t.post(up("DoKosza"));
     t.get({ action: "photos", code: "WESELE28" });
-    expect(t.drive[0].dateCalls).toBe(1);
+    t.drive[1].trashed = true;
+    // plik wrzucony ręcznie do folderu (poza stroną)
+    t.drive.push({ id: "reczny", desc: "Fotograf", trashed: false, created: new Date("2028-08-19T10:00:00Z"),
+      getId() { return this.id; }, getDescription() { return this.desc; }, isTrashed() { return this.trashed; },
+      getDateCreated() { return this.created; } });
+    expect(t.sandbox.syncPhotoIndex_()).toEqual({ added: 1, hidden: 1 });
+    expect(t.get({ action: "photos", code: "WESELE28" }).photos.map((p: any) => p.author)).toEqual(["Fotograf", "Zostaje"]);
+    expect(t.sandbox.syncPhotoIndex_()).toEqual({ added: 0, hidden: 0 }); // drugi raz nic do zrobienia
   });
 });
 

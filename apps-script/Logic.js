@@ -12,7 +12,10 @@ var PHOTO_RATE_LIMIT_MAX = 60; // kod osobisty: wysyłek i odczytów listy na ok
 var EVENT_UPLOAD_RATE_MAX = 300; // wspólny kod wydarzenia (cała sala): wysyłek na okno
 var EVENT_LIST_RATE_MAX = 2000; // kod wydarzenia: odczyty listy (odpowiedź i tak z cache)
 var PHOTO_LIST_CACHE_SEC = 30;
-var PHOTO_LIST_CACHE_MAX_BYTES = 90 * 1024; // limit wartości CacheService to 100 KB
+var PHOTO_LIST_CHUNK_CHARS = 90 * 1024; // limit jednej wartości CacheService to 100 KB — lista idzie w częściach
+var PHOTO_LIST_MAX_CHUNKS = 40; // ~3,5 MB listy (kilkadziesiąt tysięcy zdjęć); więcej = bez cache, z arkusza
+var PHOTO_UPLOAD_KEY_SEC = 3600; // jak długo ponowiona wysyłka (ten sam uploadId) dostaje to samo zdjęcie
+var PHOTO_HEADERS = ["Czas", "ID", "Autor", "Kod", "Usunięte"];
 var MAX_PHOTO_BASE64 = 4 * 1024 * 1024;
 var MAX_PHOTO_AUTHOR = 40;
 var MAX_NOTES = 2000;
@@ -194,6 +197,47 @@ function photoFileName(now, author) {
   return stamp + "_" + (a || "gosc") + ".jpg";
 }
 
+/**
+ * Wiersze zakładki „Zdjęcia” (bez nagłówka: Czas | ID | Autor | Kod | Usunięte) -> lista dla gości:
+ * [{ id, author, createdAt }] od najnowszych; pomija wiersze bez ID i z czymkolwiek w kolumnie „Usunięte”.
+ * Adresy miniatur strona składa sama z ID (krótsza lista = więcej zdjęć w jednej części cache).
+ */
+function photoListFromRows(rows) {
+  var items = [];
+  rows.forEach(function (r) {
+    var id = String(r[1] == null ? "" : r[1]).trim();
+    if (!id || String(r[4] == null ? "" : r[4]).trim() !== "") return;
+    var t = r[0] instanceof Date ? r[0] : new Date(String(r[0]));
+    var ms = isNaN(t.getTime()) ? 0 : t.getTime();
+    items.push({ ms: ms, p: { id: id, author: String(r[2] == null ? "" : r[2]), createdAt: new Date(ms).toISOString() } });
+  });
+  items.sort(function (a, b) {
+    return b.ms - a.ms;
+  });
+  return items.map(function (x) {
+    return x.p;
+  });
+}
+
+/** Dzieli tekst na części po najwyżej `size` znaków (pusty tekst = jedna pusta część). */
+function splitChunks(s, size) {
+  var out = [];
+  for (var i = 0; i < s.length; i += size) out.push(s.slice(i, i + size));
+  return out.length ? out : [""];
+}
+
+/** JSON tylko ze znaków ASCII (polskie litery jako \uXXXX): długość w znakach = rozmiar w bajtach (limit cache 100 KB). */
+function asciiJson(value) {
+  return JSON.stringify(value).replace(/[\u007f-￿]/g, function (c) {
+    return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4);
+  });
+}
+
+/** Klucz ponowienia wysyłki zdjęcia (losowy z przeglądarki): 8–64 znaki A–Z, a–z, 0–9, „_”, „-”. */
+function validUploadId(id) {
+  return typeof id === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(id);
+}
+
 /** Czysta, znormalizowana kopia odpowiedzi (tylko znane pola; bez gości = brak dodatków). */
 function normalizeResponse(r, inv) {
   var anyPresent = inv.people.some(function (p) {
@@ -371,6 +415,11 @@ if (typeof module !== "undefined") {
     rateBucketKey: rateBucketKey,
     photoAccessOk: photoAccessOk,
     photoFileName: photoFileName,
+    photoListFromRows: photoListFromRows,
+    splitChunks: splitChunks,
+    asciiJson: asciiJson,
+    validUploadId: validUploadId,
+    PHOTO_HEADERS: PHOTO_HEADERS,
     MAX_PHOTO_BASE64: MAX_PHOTO_BASE64,
     deadlinePassed: deadlinePassed,
     normalizeResponse: normalizeResponse,

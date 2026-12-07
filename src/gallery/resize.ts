@@ -7,6 +7,14 @@ export class UnsupportedImageError extends Error {
   }
 }
 
+/**
+ * HEIC/HEIF (iPhone, Samsung z włączonym „HEIF”): Safari je otwiera, Chrome i Firefox zwykle nie. Rozpoznajemy po typie
+ * albo rozszerzeniu — Android często podaje pusty `type`. Służy tylko do lepszego komunikatu, gdy dekodowanie zawiedzie.
+ */
+export function isHeicFile(file: File): boolean {
+  return /^image\/hei[cf](-sequence)?$/i.test(file.type) || /\.hei[cf]s?$/i.test(file.name);
+}
+
 export function targetSize(w: number, h: number, max = 2000): { w: number; h: number } {
   const longest = Math.max(w, h);
   if (longest <= max) return { w, h };

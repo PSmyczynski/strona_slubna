@@ -4,7 +4,7 @@ import { UnsupportedImageError } from "./resize";
 import type { Photo } from "../api/types";
 
 const f = (n: string) => new File(["x"], n, { type: "image/jpeg" });
-const photo = (id: string): Photo => ({ id, thumbUrl: "t", fullUrl: "f", author: "", createdAt: "" });
+const photo = (id: string): Photo => ({ id, thumbUrl: "t", fullUrl: "f", downloadUrl: "d", author: "", createdAt: "" });
 
 describe("uploadQueue", () => {
   it("błąd jednego pliku nie przerywa reszty; postęp 3 razy", async () => {
@@ -40,5 +40,20 @@ describe("uploadQueue", () => {
     expect(r.failed).toEqual(["a.jpg"]);
     expect(r.unsupported).toEqual([]);
     expect(r.ok.map((p) => p.id)).toEqual(["b.jpg"]);
+  });
+});
+
+describe("uploadQueue — HEIC", () => {
+  it("HEIC, którego przeglądarka nie otworzy, trafia też do listy heic (osobny komunikat)", async () => {
+    const r = await uploadQueue([f("a.jpg"), new File(["x"], "IMG_2.HEIC", { type: "" }), f("zly.jpg")], {
+      resize: async (file) => {
+        if (file.name !== "a.jpg") throw new UnsupportedImageError();
+        return file.name;
+      },
+      upload: async (b64) => photo(b64),
+      onProgress: () => {},
+    });
+    expect(r.unsupported).toEqual(["IMG_2.HEIC", "zly.jpg"]);
+    expect(r.heic).toEqual(["IMG_2.HEIC"]);
   });
 });

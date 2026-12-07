@@ -357,3 +357,46 @@ describe("validateAdminPassword", () => {
     expect(L.validateAdminPassword(null)).toEqual(expect.any(String));
   });
 });
+
+describe("zakładka „Zdjęcia”: lista, części cache, uploadId", () => {
+  it("photoListFromRows: pomija usunięte i puste ID, sortuje od najnowszych, daty jako ISO", () => {
+    const rows = [
+      [new Date("2028-08-18T12:00:00Z"), "a", "Ala", "WESELE28", ""],
+      ["2028-08-18T14:00:00.000Z", "b", "", "ABC2345", ""],
+      [new Date("2028-08-18T13:00:00Z"), "c", "Ola", "WESELE28", "TAK"],
+      [new Date("2028-08-18T15:00:00Z"), "", "Pusty", "WESELE28", ""],
+      [new Date("2028-08-18T11:00:00Z"), 42, 7, "WESELE28", ""],
+    ];
+    expect(L.photoListFromRows(rows)).toEqual([
+      { id: "b", author: "", createdAt: "2028-08-18T14:00:00.000Z" },
+      { id: "a", author: "Ala", createdAt: "2028-08-18T12:00:00.000Z" },
+      { id: "42", author: "7", createdAt: "2028-08-18T11:00:00.000Z" },
+    ]);
+  });
+  it("splitChunks: części nie dłuższe niż limit, sklejone dają całość", () => {
+    const s = "x".repeat(250);
+    const parts = L.splitChunks(s, 100);
+    expect(parts.map((p: string) => p.length)).toEqual([100, 100, 50]);
+    expect(parts.join("")).toBe(s);
+    expect(L.splitChunks("", 100)).toEqual([""]);
+  });
+  it("validUploadId: 8–64 znaki [A-Za-z0-9_-]", () => {
+    expect(L.validUploadId("u-1234567890")).toBe(true);
+    expect(L.validUploadId("3f2a9c1e-7b4d-4e8a-9f00-123456789abc")).toBe(true);
+    expect(L.validUploadId("krótki")).toBe(false);
+    expect(L.validUploadId("a".repeat(65))).toBe(false);
+    expect(L.validUploadId("ma spacje 123")).toBe(false);
+    expect(L.validUploadId(12345678)).toBe(false);
+    expect(L.validUploadId(undefined)).toBe(false);
+  });
+});
+
+describe("asciiJson", () => {
+  it("znaki spoza ASCII jako kody \\u (liczba znaków = liczba bajtów w cache), JSON.parse odtwarza całość", () => {
+    const v = [{ author: "Łucja z Ćmielowa — „ślub”" }];
+    const s = L.asciiJson(v);
+    expect(/^[\x00-\x7e]*$/.test(s)).toBe(true);
+    expect(JSON.parse(s)).toEqual(v);
+    expect(L.asciiJson({ a: "x" })).toBe('{"a":"x"}');
+  });
+});

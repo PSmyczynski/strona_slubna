@@ -62,7 +62,82 @@ describe("createApi z fetch", () => {
   });
 });
 
+describe("zdjęcia (prawdziwe API)", () => {
+  const body = (f: ReturnType<typeof vi.fn>, i = 0) =>
+    JSON.parse(((f.mock.calls[i] as unknown as [string, RequestInit])[1].body as string));
+  const file = { base64: "AAAA", mime: "image/jpeg" as const, author: "Ala" };
+
+  it("listPhotos: krótkie wpisy z zaplecza -> adresy miniatury, powiększenia i pobrania z Dysku", async () => {
+    const f = vi.fn(() => json({ ok: true, photos: [{ id: "abc_1", author: "Ala", createdAt: "2028-08-18T12:00:00.000Z" }] }));
+    const api = createApi("https://x", f as unknown as typeof fetch);
+    expect(await api.listPhotos("WESELE28")).toEqual([{
+      id: "abc_1", author: "Ala", createdAt: "2028-08-18T12:00:00.000Z",
+      thumbUrl: "https://drive.google.com/thumbnail?id=abc_1&sz=w600",
+      fullUrl: "https://drive.google.com/thumbnail?id=abc_1&sz=w2000",
+      downloadUrl: "https://drive.google.com/uc?export=download&id=abc_1",
+    }]);
+  });
+  it("uploadPhoto: wysyła losowy uploadId i zwraca token usunięcia", async () => {
+    const f = vi.fn(() => json({ ok: true, photo: { id: "n1", author: "Ala", createdAt: "2028-08-18T12:00:00.000Z", deleteToken: "t".repeat(64) } }));
+    const api = createApi("https://x", f as unknown as typeof fetch);
+    const p = await api.uploadPhoto("WESELE28", file);
+    expect(p).toMatchObject({ id: "n1", deleteToken: "t".repeat(64), thumbUrl: expect.stringContaining("id=n1") });
+    const sent = body(f);
+    expect(sent).toMatchObject({ action: "photo", code: "WESELE28", base64: "AAAA", mime: "image/jpeg", author: "Ala" });
+    expect(sent.uploadId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+  it("uploadPhoto: czeka do 60 s (wolne łącze na sali), nie 15 s", async () => {
+    vi.useFakeTimers();
+    let aborted = false;
+    const f = (_u: string, init?: RequestInit) =>
+      new Promise<Response>((res, rej) => {
+        init?.signal?.addEventListener("abort", () => ((aborted = true), rej(new DOMException("aborted", "AbortError"))));
+        setTimeout(() => res(new Response(JSON.stringify({ ok: true, photo: { id: "n1", author: "", createdAt: "" } }))), 40_000);
+      });
+    const api = createApi("https://x", f as unknown as typeof fetch);
+    const p = api.uploadPhoto("WESELE28", file);
+    await vi.advanceTimersByTimeAsync(40_000);
+    await expect(p).resolves.toMatchObject({ id: "n1" });
+    expect(aborted).toBe(false);
+  });
+  it("uploadPhoto: po zerwanym połączeniu ponawia raz z tym samym uploadId", async () => {
+    let n = 0;
+    const f = vi.fn(() => (++n === 1 ? Promise.reject(new TypeError("offline")) : json({ ok: true, photo: { id: "n1", author: "", createdAt: "" } })));
+    const api = createApi("https://x", f as unknown as typeof fetch);
+    await expect(api.uploadPhoto("WESELE28", file)).resolves.toMatchObject({ id: "n1" });
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(body(f, 1).uploadId).toBe(body(f, 0).uploadId);
+  });
+  it("uploadPhoto: dwa zerwania -> network; błąd zaplecza (np. forbidden) bez ponawiania", async () => {
+    const down = vi.fn(() => Promise.reject(new TypeError("offline")));
+    await expect(createApi("https://x", down as unknown as typeof fetch).uploadPhoto("W", file)).rejects.toMatchObject({ kind: "network" });
+    expect(down).toHaveBeenCalledTimes(2);
+    const no = vi.fn(() => json({ ok: false, error: "forbidden" }));
+    await expect(createApi("https://x", no as unknown as typeof fetch).uploadPhoto("W", file)).rejects.toMatchObject({ kind: "forbidden" });
+    expect(no).toHaveBeenCalledTimes(1);
+  });
+  it("deletePhoto: POST photoDelete z id i tokenem; not_found = już usunięte (sukces); forbidden -> ApiError", async () => {
+    const f = vi.fn(() => json({ ok: true }));
+    await createApi("https://x", f as unknown as typeof fetch).deletePhoto("WESELE28", "n1", "tok");
+    expect(body(f)).toEqual({ action: "photoDelete", code: "WESELE28", id: "n1", token: "tok" });
+    const gone = (() => json({ ok: false, error: "not_found" })) as unknown as typeof fetch;
+    await expect(createApi("https://x", gone).deletePhoto("W", "n1", "tok")).resolves.toBeUndefined();
+    const no = (() => json({ ok: false, error: "forbidden" })) as unknown as typeof fetch;
+    await expect(createApi("https://x", no).deletePhoto("W", "n1", "tok")).rejects.toMatchObject({ kind: "forbidden" });
+  });
+});
+
 describe("createApi(null) atrapa", () => {
+  it("zdjęcia z atrapy: token usunięcia przy wysyłce, usunięcie znika z listy", async () => {
+    const api = createApi(null);
+    const p = await api.uploadPhoto("ABCD234", { base64: "AAAA", mime: "image/jpeg", author: "Ala" });
+    expect(p.deleteToken).toEqual(expect.any(String));
+    expect(p.downloadUrl).toEqual(expect.any(String));
+    expect((await api.listPhotos("ABCD234")).some((x) => x.id === p.id)).toBe(true);
+    await api.deletePhoto("ABCD234", p.id, p.deleteToken!);
+    expect((await api.listPhotos("ABCD234")).some((x) => x.id === p.id)).toBe(false);
+    expect((await api.listPhotos("ABCD234")).every((x) => x.deleteToken === undefined)).toBe(true);
+  });
   it("zwraca zaproszenia testowe", async () => {
     const api = createApi(null);
     const i = await api.getInvitation("K7M2PQX");
@@ -91,5 +166,6 @@ describe("createApi(null) bez atrapy (produkcja)", () => {
     await expect(api.listPhotos("K7M2PQX")).rejects.toMatchObject({ kind: "server" });
     await expect(api.submitRsvp("K7M2PQX", resp)).rejects.toMatchObject({ kind: "server" });
     await expect(api.uploadPhoto("K7M2PQX", { base64: "AAAA", mime: "image/jpeg", author: "A" })).rejects.toBeInstanceOf(ApiError);
+    await expect(api.deletePhoto("K7M2PQX", "x", "t")).rejects.toBeInstanceOf(ApiError);
   });
 });

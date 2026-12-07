@@ -15,8 +15,20 @@ export const galleryCopy = {
   failed: (names: string[]) => `Nie udało się dodać: ${names.join(", ")}`,
   unsupported:
     "Ten format zdjęcia nie jest obsługiwany (np. HEIC) — wybierz zdjęcie w formacie JPEG lub PNG.",
+  heic:
+    "Ta przeglądarka nie otwiera zdjęć HEIC/HEIF. Wyłącz w ustawieniach aparatu zapis w HEIF (zdjęcia będą w JPEG) albo zapisz zdjęcie jako JPEG i dodaj je jeszcze raz.",
   photoAlt: (author: string) => (author ? `Zdjęcie od: ${author}` : "Zdjęcie z wesela"),
   fromAuthor: (author: string) => `Od: ${author}`,
   close: "Zamknij",
   lightboxLabel: "Powiększone zdjęcie",
+  more: (n: number) => `Pokaż więcej zdjęć (jeszcze ${n})`,
+  prev: "Poprzednie zdjęcie",
+  next: "Następne zdjęcie",
+  counter: (i: number, n: number) => `${i} z ${n}`,
+  download: "Pobierz",
+  delete: "Usuń moje zdjęcie",
+  deleteConfirm: "Na pewno usunąć? Kliknij ponownie",
+  deleting: "Usuwam…",
+  deleteFailed: "Nie udało się usunąć zdjęcia — spróbuj ponownie",
+  deleted: "Zdjęcie usunięte.",
 } as const;

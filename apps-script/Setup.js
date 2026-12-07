@@ -10,6 +10,7 @@ function onOpen() {
     .createMenu("Wesele")
     .addItem("Utwórz arkusze", "createSheets")
     .addItem("Generuj brakujące kody", "generateMissingCodes")
+    .addItem("Uzgodnij zdjęcia z Dyskiem", "syncPhotos")
     .addSeparator()
     .addItem("Ustaw hasło panelu", "setAdminPassword")
     .addItem("Wyloguj wszystkie urządzenia", "logoutAllDevices")
@@ -33,6 +34,10 @@ function createSheets() {
 
   var resp = ensureSheet_(ss, SHEET_RESPONSES, RESPONSE_HEADERS);
   resp.setColumnWidth(15, 120);
+
+  var photos = ensureSheet_(ss, SHEET_PHOTOS, PHOTO_HEADERS);
+  photos.setColumnWidth(2, 260);
+  photos.setColumnWidth(5, 220);
 
   var sum = ss.getSheetByName("Podsumowanie") || ss.insertSheet("Podsumowanie");
   buildSummary_(sum);
@@ -112,6 +117,17 @@ function generateMissingCodes() {
   sheet.getRange(2, 1, codes.length, 1).setValues(codes);
   sheet.getRange(2, 14, links.length, 1).setFormulas(links);
   ui.alert("Dodano kodów: " + added + ". Linki w kolumnie „Link” są gotowe.");
+}
+
+/** Zdjęcia z kosza na Dysku znikają z galerii, a pliki wrzucone ręcznie do folderu pojawiają się w niej. */
+function syncPhotos() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var r = syncPhotoIndex_();
+    ui.alert("Gotowe. Ukryte (kosz na Dysku): " + r.hidden + ". Dopisane z Dysku: " + r.added + ".");
+  } catch (err) {
+    ui.alert(String(err && err.message ? err.message : err));
+  }
 }
 
 // ---- Panel administratora: hasło i sesje ----

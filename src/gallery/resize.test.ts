@@ -74,3 +74,14 @@ describe("resizeToJpeg", () => {
     await expect(resizeToJpeg(file)).rejects.toBeInstanceOf(UnsupportedImageError);
   });
 });
+
+describe("isHeicFile", () => {
+  it("rozpoznaje HEIC/HEIF po typie albo rozszerzeniu (Android często podaje pusty typ)", async () => {
+    const { isHeicFile } = await import("./resize");
+    expect(isHeicFile(new File(["x"], "IMG_1.HEIC", { type: "" }))).toBe(true);
+    expect(isHeicFile(new File(["x"], "zdjecie", { type: "image/heif" }))).toBe(true);
+    expect(isHeicFile(new File(["x"], "a.heics", { type: "image/heic-sequence" }))).toBe(true);
+    expect(isHeicFile(new File(["x"], "a.jpg", { type: "image/jpeg" }))).toBe(false);
+    expect(isHeicFile(new File(["x"], "heic.png", { type: "image/png" }))).toBe(false);
+  });
+});

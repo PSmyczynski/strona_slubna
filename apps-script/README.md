@@ -44,7 +44,12 @@ Format `RSVP_DEADLINE` musi być dokładnie `RRRR-MM-DD` (np. `2028-06-30`); nie
 2. Otwórzcie go — ID to końcówka adresu: `https://drive.google.com/drive/folders/**TO_JEST_ID**`.
 3. Wpiszcie to ID we właściwości `PHOTOS_FOLDER_ID`, a wymyślony kod (np. `WESELE28`) w `EVENT_CODE`.
 
-Skrypt zapisuje tam zdjęcia jako `RRRRMMDD-GGMMSS_Podpis.jpg` (czas UTC), w opisie pliku jest podpis, a każde zdjęcie dostaje udostępnienie „każdy z linkiem — przeglądający” (potrzebne, by miniatury wyświetlały się na stronie; same linki są nieodgadnialne). Niechciane zdjęcie usuwacie, przenosząc plik z folderu do kosza (pliki z kosza nie są zwracane w galerii; sprawdźcie to raz na prawdziwym wdrożeniu). Lista zdjęć jest buforowana na 30 s i odświeżana od razu po wysłaniu zdjęcia.
+Skrypt zapisuje tam zdjęcia jako `RRRRMMDD-GGMMSS_Podpis.jpg` (czas UTC), w opisie pliku jest podpis, a każde zdjęcie dostaje udostępnienie „każdy z linkiem — przeglądający” (potrzebne, by miniatury wyświetlały się na stronie; same linki są nieodgadnialne). Każde wgrane zdjęcie skrypt dopisuje też do zakładki **Zdjęcia** (Czas, ID, Autor, Kod, Usunięte) — galeria czyta listę stąd, a nie z Dysku, więc działa szybko także przy tysiącach zdjęć. Lista jest buforowana na 30 s (w częściach po 90 KB, bo CacheService przyjmuje do 100 KB na wartość) i odświeżana od razu po wysłaniu lub usunięciu zdjęcia.
+
+- **Ukrycie zdjęcia:** wpiszcie cokolwiek w kolumnie **Usunięte** — zniknie z galerii (plik na Dysku zostaje).
+- **Gość usuwa własne zdjęcie:** przy wysyłce dostaje token (HMAC z właściwości `PHOTO_TOKEN_SECRET`, którą skrypt tworzy sam przy pierwszym zdjęciu), zapisany tylko na jego telefonie. Usunięcie wpisuje „usunięte przez gościa …” w kolumnie Usunięte i przenosi plik do kosza na Dysku. Zmiana lub skasowanie `PHOTO_TOKEN_SECRET` unieważnia wszystkie tokeny (goście nie usuną już swoich zdjęć).
+- **Zmiany robione na Dysku** (plik przeniesiony do kosza, własne JPEG-i wrzucone do folderu, zdjęcia sprzed tej wersji skryptu): **Wesele → Uzgodnij zdjęcia z Dyskiem** — pliki z kosza lub skasowane dostają „kosz na Dysku” w kolumnie Usunięte, nowe pliki są dopisywane.
+- **Ponowiona wysyłka** (słaby zasięg): strona wysyła losowy `uploadId`; ta sama wysyłka w ciągu godziny zwraca to samo zdjęcie zamiast tworzyć duplikat.
 
 **Uprawnienia:** galeria wymaga dostępu do Dysku (zakres `https://www.googleapis.com/auth/drive` w `appsscript.json`). Jeśli skrypt był już wdrożony wcześniej, po wklejeniu nowego `appsscript.json` trzeba **ponownie zatwierdzić uprawnienia** (uruchomcie dowolną funkcję w edytorze, np. „Uruchom” przy `doGet`, i zezwólcie) oraz zrobić **nową wersję wdrożenia** (Wdróż → Zarządzaj wdrożeniami → ołówek → Nowa wersja). Sama zmiana właściwości skryptu nowego wdrożenia nie wymaga.
 
@@ -54,7 +59,7 @@ Skrypt zapisuje tam zdjęcia jako `RRRRMMDD-GGMMSS_Podpis.jpg` (czas UTC), w opi
 
 1. Wróćcie do arkusza i odświeżcie stronę (F5). Pojawi się menu **Wesele**.
 2. Wybierzcie **Wesele → Utwórz arkusze**. Za pierwszym razem Google poprosi o zgodę (Wasze konto → „Zaawansowane” → „Przejdź do…” → Zezwól). To normalne — to Wasz własny skrypt.
-3. Powstaną zakładki: **Zaproszenia**, **Odpowiedzi**, **Podsumowanie**.
+3. Powstaną zakładki: **Zaproszenia**, **Odpowiedzi**, **Podsumowanie**, **Zdjęcia** (ponowne uruchomienie dopisuje brakujące i nie rusza danych; zakładkę Zdjęcia skrypt założy też sam przy pierwszym zdjęciu).
 
 ## 5. Dodawanie gości i kody
 

@@ -21,8 +21,12 @@ export interface Photo {
   id: string;
   thumbUrl: string;
   fullUrl: string;
+  /** link do pobrania oryginału */
+  downloadUrl: string;
   author: string;
   createdAt: string;
+  /** tylko w odpowiedzi na wysyłkę: pozwala usunąć zdjęcie z tego urządzenia */
+  deleteToken?: string;
 }
 
 export interface Api {
@@ -33,6 +37,8 @@ export interface Api {
     code: string,
     file: { base64: string; mime: "image/jpeg"; author: string },
   ): Promise<Photo>;
+  /** usuwa zdjęcie wysłane z tego urządzenia (token z uploadPhoto); już usunięte = sukces */
+  deletePhoto(code: string, id: string, token: string): Promise<void>;
 }
 
 export type ApiErrorKind = "network" | "server" | "deadline" | "forbidden";
