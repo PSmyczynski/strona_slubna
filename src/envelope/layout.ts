@@ -7,9 +7,8 @@
  * jak linia adresata („Kochani” / „ANNA I TOMEK”) → „OTWÓRZ ZAPROSZENIE” przy dolnej krawędzi.
  *
  * Kolejność w przeglądarce: envelopeBox(vw, vh) → ustawienie `--ew` i klasy `--wide` → pomiar wysokości napisów
- * (Measures) → computeGeometry(box, pomiary, prostokąt pierwszego ekranu).
+ * (Measures) → computeGeometry(box, pomiary).
  */
-import type { Rect } from "./flip";
 
 /** Pieczęć z generatora (design/assets/seal-meta.json): środek odcisku i zasięg wosku w obrazie PNG/WebP. */
 const STAMP = [0.5169, 0.4999] as const;
@@ -29,15 +28,8 @@ export const SEAL = {
 /** Pasek koronki na brzegu klapki: wysokość (px CSS) i położenie krawędzi klapki w pasku. */
 export const LACE = { height: 48, top: 8 };
 
-/** Naturalne rozmiary okruchów wosku (px) — rysowane w 1/3 przy pieczęci 176 px. */
-export const CRUMBS = [64, 52, 44, 36] as const;
-/** Położenie okruchów w pieczęci (ułamki D). */
-export const CRUMB_POS = [[0.5, 0.3], [0.47, 0.55], [0.53, 0.7], [0.49, 0.42]] as const;
-
 /** Kwadratowa koperta: 88 % szerokości ekranu, najwyżej 80 % wysokości i 640 px (tablet). */
 export const SQUARE = { width: 0.88, height: 0.8, max: 640 };
-/** Szerokość karty na telefonie (pionowy pierwszy ekran) — ułamek szerokości koperty. */
-export const CARD_PHONE = 0.7;
 /** Czubek klapki (i środek pieczęci) — ułamek wysokości koperty, gdy jest miejsce. */
 export const FLAP_TIP = 0.42;
 
@@ -46,7 +38,7 @@ export const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b
 export interface EnvelopeBox {
   vw: number;
   vh: number;
-  /** szerokość < 600 px (tło i tempo wysuwania karty jak na telefonie) */
+  /** szerokość < 600 px */
   phone: boolean;
   /** komputer (≥ 960 px i poziomo): koperta 3:2; w pozostałych przypadkach kwadrat */
   wide: boolean;
@@ -65,18 +57,18 @@ export function envelopeBox(vw: number, vh: number): EnvelopeBox {
   const phone = vw < 600;
   const wide = vw >= 960 && vw >= vh;
   if (wide) {
-    // komputer: koperta pozioma 3:2 (jak w makiecie)
-    const ew = Math.round(Math.min(900, vw * 0.7, vh * 0.63 * 1.5));
+    // komputer: koperta pozioma 3:2, większa niż w burgundzie (do 72 % wysokości okna)
+    const ew = Math.round(Math.min(1080, vw * 0.74, vh * 0.72 * 1.5));
     const eh = Math.round(ew / 1.5);
     return {
       vw, vh, phone, wide, ew, eh,
       ex: Math.round((vw - ew) / 2),
-      ey: Math.round(vh * 0.56 - eh / 2),
+      ey: Math.round(vh * 0.53 - eh / 2),
       Amax: eh * 0.45,
-      D: Math.round(clamp(eh * 0.33, 128, 196)),
+      D: Math.round(clamp(eh * 0.33, 128, 220)),
     };
   }
-  // telefon i tablet pionowo: kwadratowa koperta jak przedmiot na tle świec
+  // telefon i tablet pionowo: kwadratowa koperta jak przedmiot na tle róż
   let side = Math.round(Math.min(vw * SQUARE.width, SQUARE.max));
   if (side > vh * SQUARE.height) side = Math.round(vh * SQUARE.height);
   return {
@@ -98,25 +90,6 @@ export interface Measures {
   hintH: number;
 }
 
-export interface CardGeometry {
-  /** rozmiar karty = rozmiar pierwszego ekranu (albo okna, gdy go nie ma) */
-  W: number;
-  H: number;
-  /** skala karty w kopercie (jednakowa w obu osiach — karta ma proporcje pierwszego ekranu) */
-  s: number;
-  x: number;
-  yIn: number;
-  yOut: number;
-  ch: number;
-  /** przeciągnięcie przy wysuwaniu */
-  over: number;
-  /** pierwszy ekran względem sceny (cel FLIP) */
-  hx: number;
-  hy: number;
-  /** czy karta kończy na pierwszym ekranie (FLIP), czy gaśnie */
-  flip: boolean;
-}
-
 export interface Geometry extends EnvelopeBox {
   A: number;
   waxLow: number;
@@ -134,13 +107,10 @@ export interface Geometry extends EnvelopeBox {
   hint: { x: number; y: number };
   /** góra bloku powitania (względem koperty) */
   greetTop: number;
-  card: CardGeometry;
-  /** kamera cofa się: skala k i punkt (cx, cy), do którego trafia środek górnej krawędzi koperty (px, py) */
-  cam: { k: number; cx: number; cy: number; px: number; py: number };
 }
 
-export function computeGeometry(box: EnvelopeBox, m: Measures, hero: Rect | null): Geometry {
-  const { vw, vh, wide, ex, ey, ew, eh, Amax, D } = box;
+export function computeGeometry(box: EnvelopeBox, m: Measures): Geometry {
+  const { wide, ex, ey, ew, eh, Amax, D } = box;
 
   // pion: czubek klapki z pieczęcią (~42 %) → powitanie → „OTWÓRZ ZAPROSZENIE” przy dolnej krawędzi
   const waxLow = D * SEAL.waxB;
@@ -172,39 +142,7 @@ export function computeGeometry(box: EnvelopeBox, m: Measures, hero: Rect | null
   };
   const hint = { x: ex + ew / 2, y: Math.round(ey + hintTextTop - (m.hintH - m.hintT) / 2) };
 
-  // karta: rozmiar = pierwszy ekran; w kopercie przeskalowana jednakowo (s) — FLIP bez zniekształceń.
-  // Komputer: mieści się w kopercie (≤ 86 % szerokości). Telefon (pionowy pierwszy ekran): szeroka jak prawdziwe
-  // zaproszenie (CARD_PHONE szerokości koperty), więc dłuższa niż koperta — dół chowa się za kopertą (pudełko
-  // przycinające .env-cardclip kończy się na jej dolnej krawędzi), widać ją dopiero po wysunięciu.
-  const W = hero ? hero.width : vw;
-  const H = hero ? hero.height : vh;
-  const fitIn = (eh - 24) / H;
-  const s = Math.min((0.86 * ew) / W, wide ? fitIn : Math.max(fitIn, (CARD_PHONE * ew) / W));
-  const cw = W * s;
-  const ch = H * s;
-  // wysunięta karta: dół zostaje w kieszeni — 58 % karty, ale na telefonie najwyżej 70 % wysokości koperty
-  const depth = wide ? ch * 0.58 : Math.min(ch * 0.6, eh * 0.7);
-  const card: CardGeometry = {
-    W, H, s,
-    x: ex + (ew - cw) / 2,
-    yIn: ey + Math.round(eh * 0.025),
-    yOut: Math.round(ey + depth - ch),
-    ch,
-    over: Math.round(ch * 0.035),
-    hx: hero ? hero.x : 0,
-    hy: hero ? hero.y : 0,
-    flip: hero !== null,
-  };
-
-  // kamera „cofa się”: otwarta klapka (z zapasem 13 % na perspektywę) i wysunięta karta mieszczą się w kadrze;
-  // blok wyśrodkowany w pionie, margines min. 16 px
-  const topExt = Math.max((A + 30) * 1.13 + 12, ey - card.yOut + card.over + 8);
-  const total = topExt + eh;
-  const k = clamp((vh - 32) / total, 0.72, 0.88);
-  const blockTop = Math.max(16, (vh - k * total) / 2);
-  const cam = { k, cx: vw / 2, cy: Math.round(blockTop + k * topExt), px: ex + ew / 2, py: ey };
-
-  return { ...box, A, waxLow, gap, gapTop, padB, pocket, apex, flapH: A + 44, seal, hint, greetTop, card, cam };
+  return { ...box, A, waxLow, gap, gapTop, padB, pocket, apex, flapH: A + 44, seal, hint, greetTop };
 }
 
 /** Margines (w poziomie) napisów od zagięć dolnej klapki. */
@@ -214,18 +152,4 @@ export const POCKET_INSET = (ew: number) => Math.max(10, ew * 0.03);
 export function pocketWidth(g: Pick<Geometry, "ew" | "eh" | "apex">, y: number): number {
   const half = (Math.max(0, y - g.apex) / (g.eh - g.apex)) * (g.ew / 2);
   return Math.max(0, 2 * (half - POCKET_INSET(g.ew)));
-}
-
-/**
- * Pudełko przycinające kartę (współrzędne sceny): dolna krawędź = dół koperty (dół długiej karty schowany „w kopercie”),
- * pozostałe krawędzie daleko poza ekranem. Porusza się jak warstwy koperty (ten sam transform, punkt odniesienia
- * = lewy górny róg koperty: originX/originY względem pudełka); karta w środku ma początek układu w (−left, −top),
- * czyli przy transformacji tożsamościowej współrzędne karty = współrzędne sceny.
- */
-export const CLIP_INSET = 2;
-
-export function cardClipBox(g: Pick<Geometry, "vw" | "vh" | "ex" | "ey" | "eh">) {
-  // dolna krawędź 2 px nad dołem koperty: krawędzie różnych warstw wygładzają się różnie — bez jasnej kreski pod kopertą
-  const left = -g.vw, top = -2 * g.vh - 100;
-  return { left, top, width: 3 * g.vw, height: g.ey + g.eh - CLIP_INSET - top, originX: g.ex - left, originY: g.ey - top };
 }

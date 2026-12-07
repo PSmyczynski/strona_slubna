@@ -95,9 +95,7 @@ describe("mountEnvelope", () => {
     const { root } = setup();
     void mountEnvelope(root, { ...base, animate: async () => {} });
     const stage = root.querySelector(".env-stage")!;
-    const front = stage.cloneNode(true) as Element;
-    front.querySelector(".env-card")?.remove();   // karta (w kieszeni) to osobna rzecz
-    const visible = text(front);
+    const visible = text(stage);
     expect(stage.querySelector(".env-from")).toBeNull();
     expect(visible).not.toMatch(/List miłosny|Natalia|Piotr|2028/i);
     expect(text(root.querySelector(".env-hint"))).toBe("Otwórz zaproszenie");
@@ -137,16 +135,6 @@ describe("mountEnvelope", () => {
     expect(other.hasAttribute("inert")).toBe(true);
   });
 
-  it("karta w kopercie to klon pierwszego ekranu (bez id i bez elementów do fokusu)", () => {
-    const { root, hero } = setup();
-    hero.id = "start";
-    void mountEnvelope(root, { ...base, target: hero, animate: async () => {} });
-    const card = root.querySelector(".env-card")!;
-    expect(text(card.querySelector("h1"))).toBe("Natalia & Piotr");
-    expect(card.querySelector("#start")).toBeNull();
-    expect(card.hasAttribute("inert")).toBe(true);
-  });
-
   it("pierwsza wizyta: brak „Pomiń”; po otwarciu zapamiętane", async () => {
     const { root } = setup();
     const done = mountEnvelope(root, { ...base, animate: async () => {} });
@@ -169,32 +157,17 @@ describe("mountEnvelope", () => {
     expect(root.querySelector(".env-stage")).toBeNull();
   });
 
-  it("wyjątek przy przygotowaniu animacji (klon karty) → Promise się rozwiązuje, strona odblokowana, koperta usunięta", async () => {
+  it("wyjątek przy przygotowaniu animacji (pierwszy ekran) → Promise się rozwiązuje, strona odblokowana, koperta usunięta", async () => {
     const { root, page, hero } = setup();
-    const done = mountEnvelope(root, { ...base, target: hero, animate: async () => {} });
-    hero.cloneNode = () => {
-      throw new Error("klon się nie udał");
+    const done = mountEnvelope(root, { ...base, target: hero });
+    hero.querySelectorAll = () => {
+      throw new Error("pierwszy ekran niedostępny");
     };
     sealButton(root).click();
     await expect(done).resolves.toBeUndefined();
     expect(root.querySelector(".env-stage")).toBeNull();
     expect(page.hasAttribute("inert")).toBe(false);
     expect(document.documentElement.classList.contains("env-locked")).toBe(false);
-  });
-
-  it("wyjątek przy montowaniu (pierwszy klon) → koperta i tak działa, otwarcie odblokowuje stronę", async () => {
-    const { root, page, hero } = setup();
-    let calls = 0;
-    const orig = hero.cloneNode.bind(hero);
-    hero.cloneNode = (deep?: boolean) => {
-      if (calls++ === 0) throw new Error("klon się nie udał");
-      return orig(deep);
-    };
-    const done = mountEnvelope(root, { ...base, target: hero, animate: async () => {} });
-    expect(page.hasAttribute("inert")).toBe(true);
-    sealButton(root).click();
-    await expect(done).resolves.toBeUndefined();
-    expect(page.hasAttribute("inert")).toBe(false);
   });
 
   it("domyślna animacja (bez animate, pełny ruch) w środowisku bez WAAPI → przenikanie i koniec", async () => {
@@ -205,16 +178,6 @@ describe("mountEnvelope", () => {
     expect(root.querySelector(".env-stage")).toBeNull();
     expect(page.hasAttribute("inert")).toBe(false);
     expect(document.activeElement?.tagName).toBe("H1");
-  });
-
-  it("po otwarciu pierwszy ekran nie zostaje z will-change (klasa env-flip-target zdjęta)", async () => {
-    const { root, hero } = setup();
-    const done = mountEnvelope(root, { ...base, target: hero, animate: async () => {} });
-    expect(hero.classList.contains("env-flip-target")).toBe(true);
-    sealButton(root).click();
-    await done;
-    await new Promise((r) => setTimeout(r, 200));
-    expect(hero.classList.contains("env-flip-target")).toBe(false);
   });
 
   it("teksty dla gości pochodzą z src/copy.ts", () => {

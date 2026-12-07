@@ -1,13 +1,18 @@
-/* Tokeny wyglądu — makieta „Burgund v2” (design/mockups/burgund.html). */
+/* Tokeny wyglądu — „Szałwia”: oliwkowa koperta (wzór: blahaus), szałwia, kość słoniowa i białe róże (wzór: aesthestudio). */
 :root {
-  --color-wine: #5e1520;
-  --color-wine-deep: #3d0a12;
-  --color-wine-soft: #7a2430;
-  --color-ivory: #f3ebdd;
-  --color-ivory-shade: #e2d3bb;
-  --color-ink: #4a0e17;
-  --color-gold: #c2a06a;
-  --color-night: #1a0307;
+  --color-olive: #676a45;
+  --color-olive-deep: #4a4d31;
+  /* papier z fakturą lnu (soft-light): jaśniejszy na kopertę, ciemniejszy na karty z tekstem */
+  --color-olive-paper: #5e6640;
+  --color-olive-paper-deep: #474f33;
+  --color-sage: #8f9d80;
+  --color-sage-soft: #c9d0bb;
+  --color-ivory: #f5f0e6;
+  --color-ivory-shade: #e4dccb;
+  --color-cream: #faf7f1;
+  --color-ink: #3f4232;
+  --color-taupe: #a8916f;
+  --color-night: #2b2d1e;
 
   --font-caps: "Italiana", "Cormorant Garamond", Georgia, serif;
   --font-serif: "Cormorant Garamond", Georgia, serif;

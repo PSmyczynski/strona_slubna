@@ -1,4 +1,4 @@
-/* Formularz RSVP — port karty z makiety burgund.html v2 (.rsvp-card, kafle).
+/* Formularz RSVP — karta oliwkowa (wygląd „Szałwia”), kafle jak w makiecie burgund.html v2.
    Sekcję ze zdjęciem w tle i paddingiem (.rsvp) tworzy strona; tu tylko karta. */
 .rsvp-card {
   position: relative;
@@ -6,13 +6,13 @@
   max-width: 640px;
   margin: 0 auto;
   color: var(--color-ivory);
-  background: rgba(94, 21, 32, 0.78);
+  background: rgba(74, 77, 49, 0.88);
   -webkit-backdrop-filter: blur(7px);
   backdrop-filter: blur(7px);
-  border: 1px solid rgba(243, 235, 221, 0.22);
+  border: 1px solid rgba(245, 240, 230, 0.22);
   border-radius: 10px;
   padding: 40px 20px 30px;
-  box-shadow: 0 30px 60px rgba(10, 0, 3, 0.45);
+  box-shadow: 0 30px 60px rgba(20, 22, 12, 0.45);
   font-family: var(--font-serif);
   font-size: 17px;
   line-height: 1.4;
@@ -53,7 +53,7 @@
   margin-bottom: 12px;
 }
 .rsvp-card .qt { display: block; width: 100%; text-align: center; font-size: 17.5px; margin-bottom: 12px; }
-.rsvp-extras { margin-top: 32px; border-top: 1px solid rgba(243, 235, 221, 0.2); }
+.rsvp-extras { margin-top: 32px; border-top: 1px solid rgba(245, 240, 230, 0.2); }
 .rsvp-extras[hidden], .rsvp-card [hidden] { display: none !important; }
 
 /* kafle = prawdziwe radia/checkboxy, ukryte wizualnie, z widocznym fokusem */
@@ -77,29 +77,29 @@
   padding: 12px 8px;
   text-align: center;
   line-height: 1.25;
-  border: 1px solid rgba(243, 235, 221, 0.4);
+  border: 1px solid rgba(245, 240, 230, 0.4);
   border-radius: 8px;
-  background: rgba(243, 235, 221, 0.04);
+  background: rgba(245, 240, 230, 0.04);
   transition: background 0.2s, color 0.2s, border-color 0.2s;
 }
 .rsvp-card .tiles.small .tile > span { min-height: 50px; padding: 10px 8px; }
 .rsvp-card .tile-in:checked + span {
   background: var(--color-ivory);
-  color: var(--color-wine);
+  color: var(--color-olive);
   border-color: var(--color-ivory);
   font-weight: 600;
 }
 .rsvp-card .tile-in:focus-visible + span {
-  outline: 3px solid var(--color-gold);
+  outline: 3px solid var(--color-sage-soft);
   outline-offset: 3px;
 }
 .rsvp-card .check > span {
   flex: 1;
   position: relative;
   padding: 12px 14px 12px 50px;
-  border: 1px solid rgba(243, 235, 221, 0.4);
+  border: 1px solid rgba(245, 240, 230, 0.4);
   border-radius: 8px;
-  background: rgba(243, 235, 221, 0.04);
+  background: rgba(245, 240, 230, 0.04);
 }
 .rsvp-card .check > span::before {
   content: "";
@@ -112,8 +112,8 @@
   border: 1.5px solid var(--color-ivory);
   border-radius: 4px;
 }
-.rsvp-card .tile-in:checked + span::before { background: var(--color-ivory); box-shadow: inset 0 0 0 3px var(--color-wine-deep); }
-.rsvp-card .check .tile-in:checked + span { border-color: var(--color-ivory); background: rgba(243, 235, 221, 0.12); color: var(--color-ivory); font-weight: 500; }
+.rsvp-card .tile-in:checked + span::before { background: var(--color-ivory); box-shadow: inset 0 0 0 3px var(--color-olive-deep); }
+.rsvp-card .check .tile-in:checked + span { border-color: var(--color-ivory); background: rgba(245, 240, 230, 0.12); color: var(--color-ivory); font-weight: 500; }
 
 /* pola tekstowe i listy */
 .rsvp-card .sub { margin-top: 14px; }
@@ -125,18 +125,18 @@
   font: inherit;
   font-size: 17px;
   color: var(--color-ivory);
-  background: rgba(243, 235, 221, 0.06);
-  border: 1px solid rgba(243, 235, 221, 0.4);
+  background: rgba(245, 240, 230, 0.06);
+  border: 1px solid rgba(245, 240, 230, 0.4);
   border-radius: 8px;
   padding: 12px 14px;
 }
 .rsvp-card select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--color-ivory) 50%), linear-gradient(135deg, var(--color-ivory) 50%, transparent 50%); background-position: calc(100% - 22px) 55%, calc(100% - 16px) 55%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 40px; }
 .rsvp-card select option { color: var(--color-ink); background: var(--color-ivory); }
 .rsvp-card textarea { min-height: 96px; resize: vertical; margin-top: 2px; }
-.rsvp-card ::placeholder { color: rgba(243, 235, 221, 0.6); font-style: italic; }
+.rsvp-card ::placeholder { color: rgba(245, 240, 230, 0.6); font-style: italic; }
 .rsvp-card input[type="text"]:focus-visible, .rsvp-card select:focus-visible, .rsvp-card textarea:focus-visible,
 .rsvp-card .send:focus-visible, .rsvp-card .rsvp-change:focus-visible, .rsvp-card a:focus-visible {
-  outline: 3px solid var(--color-gold);
+  outline: 3px solid var(--color-sage-soft);
   outline-offset: 2px;
 }
 /* błędy: jasny róż (kontrast ~9:1 na winie), kursywa, wykrzyknik w kółku, obrys pól */
@@ -194,7 +194,7 @@
   padding: 17px;
   cursor: pointer;
   background: var(--color-ivory);
-  color: var(--color-wine);
+  color: var(--color-olive);
   border: 0;
   border-radius: 999px;
   font-family: var(--font-serif);
@@ -202,7 +202,7 @@
   font-weight: 600;
   letter-spacing: 0.5em;
   text-indent: 0.5em;
-  box-shadow: 0 6px 18px rgba(10, 0, 3, 0.35);
+  box-shadow: 0 6px 18px rgba(20, 22, 12, 0.35);
 }
 .rsvp-card .send:hover:not(:disabled), .rsvp-card .rsvp-change:hover { background: #fff; }
 .rsvp-card .send:disabled { opacity: 0.7; cursor: progress; }
@@ -210,11 +210,11 @@
 
 /* podziękowanie / termin minął */
 .rsvp-summary, .rsvp-contact { list-style: none; margin-top: 28px; text-align: center; font-size: 19px; }
-.rsvp-summary li { padding: 8px 0; border-top: 1px solid rgba(243, 235, 221, 0.2); }
+.rsvp-summary li { padding: 8px 0; border-top: 1px solid rgba(245, 240, 230, 0.2); }
 .rsvp-summary li:first-child { border-top: 0; }
 .rsvp-contact li { padding: 10px 0; }
 .rsvp-contact-name { display: block; font-family: var(--font-caps); letter-spacing: 0.2em; text-transform: uppercase; font-size: 17px; opacity: 0.85; }
-.rsvp-contact a { color: var(--color-ivory); font-size: 24px; text-decoration: none; border-bottom: 1px solid var(--color-gold); }
+.rsvp-contact a { color: var(--color-ivory); font-size: 24px; text-decoration: none; border-bottom: 1px solid var(--color-sage-soft); }
 
 @media (max-width: 380px) {
   .rsvp-card { padding-left: 14px; padding-right: 14px; }

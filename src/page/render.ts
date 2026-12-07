@@ -1,10 +1,10 @@
 /**
- * Strona z informacjami — wygląd z makiety design/mockups/burgund.html (Burgund v2), rozbity na sekcje.
+ * Strona z informacjami — wygląd „Szałwia” (oliwka, szałwia, kość słoniowa, białe róże), rozbity na sekcje.
  * Treść wyłącznie z wedding.json (config) i src/copy.ts; RSVP i galerię montują ich moduły (mountRsvp, mountGallery).
  *
  * renderPage() buduje od razu wszystkie sekcje, które mają treść w configu; które z nich gość widzi, ustala potem
  * setVisible() (atrybut hidden) — zaproszenie z API może przyjść później i zmienić autobus / nocleg / galerię.
- * Pierwszy ekran (`hero`) jest celem FLIP koperty: jego style nie zależą od przodków ani od id (patrz src/envelope).
+ * Pierwszy ekran (`hero`) ma otwartą kopertę, w którą przechodzi koperta przy otwarciu (patrz src/envelope).
  */
 import "./page.css";
 import type { Api, Invitation } from "../api/types";
@@ -135,7 +135,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   const canReveal = typeof IntersectionObserver === "function";
   const main = h("main", { class: `page${opts.reducedMotion ? " page--rm" : ""}${canReveal ? " page--reveal" : ""}` });
 
-  /* ---------- Pierwszy ekran (port .hero z makiety; ten sam wygląd ma karta w kopercie) ---------- */
+  /* ---------- Pierwszy ekran: otwarta koperta, z której wychodzą karty (cel koperty — patrz src/envelope) ---------- */
   const names = h(
     "h1",
     { class: "hero__names" },
@@ -147,24 +147,41 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   );
   const greetScript = h("span", { class: "hero__greet-script" });
   const greetText = h("span", { class: "hero__greet-text" });
-  const hero = h(
-    "section",
-    { class: event ? "hero hero--event" : "hero", "data-section": "welcome" },
-    h("span", { class: "hero__caps" }, bindOrphans(event ? copy.page.event.caps : copy.page.hero.caps)),
-    names,
-    !event && h("div", { class: "hero__rule" }),
-    h("div", { class: "hero__date" }, envelopeDate(cfg.date)),
-    // QR na stołach: bez miejsca i powitania — przycisk „Dodaj zdjęcia” ma się zmieścić na pierwszym ekranie telefonu
-    !event &&
-      h(
-        "div",
-        { class: "hero__place" },
-        h("span", { class: "hero__place-name" }, `${cfg.reception.name} · ${cfg.reception.address}`),
-        h("small", {}, copy.page.hero.region),
-      ),
-    !event && h("p", { class: "hero__greet" }, greetScript, " ", greetText),
-    !event && h("div", { class: "hero__cue", "aria-hidden": "true", "data-envelope-reveal": "" }, copy.page.hero.cue),
-  );
+  const caps = h("span", { class: "hero__caps" }, bindOrphans(event ? copy.page.event.caps : copy.page.hero.caps));
+  const date = h("div", { class: "hero__date" }, envelopeDate(cfg.date));
+  // QR na stołach: bez koperty, miejsca i powitania — przycisk „Dodaj zdjęcia” ma się zmieścić na pierwszym ekranie telefonu
+  const hero = event
+    ? h("section", { class: "hero hero--event", "data-section": "welcome" }, caps, names, date)
+    : h(
+        "section",
+        { class: "hero", "data-section": "welcome" },
+        // otwarta koperta jak w zaproszeniu z TikToka: zdjęcie w łuku, karta w paski z imionami, pieczęć z datą
+        h(
+          "div",
+          { class: "hero__env" },
+          h("div", { class: "hero__env-back", "data-env-pocket": "" }),
+          h(
+            "div",
+            { class: "hero__photo", "data-env-intro": "rise", "aria-hidden": "true" },
+            h("img", { src: `${IMG}roses-arch-600.webp`, alt: "", decoding: "async" }),
+          ),
+          h("div", { class: "hero__card", "data-env-intro": "rise" }, h("div", { class: "hero__card-in" }, caps, names)),
+          h(
+            "div",
+            { class: "hero__env-front", "aria-hidden": "true" },
+            h("img", { class: "hero__env-seal", src: `${IMG}envelope/seal.webp`, alt: "", decoding: "async" }),
+          ),
+          h("div", { class: "hero__dateseal", "data-env-intro": "pop" }, date),
+        ),
+        h(
+          "div",
+          { class: "hero__place", "data-env-intro": "fade" },
+          h("span", { class: "hero__place-name" }, `${cfg.reception.name} · ${cfg.reception.address}`),
+          h("small", {}, copy.page.hero.region),
+        ),
+        h("p", { class: "hero__greet", "data-env-intro": "fade" }, greetScript, " ", greetText),
+        h("div", { class: "hero__cue", "aria-hidden": "true", "data-envelope-reveal": "" }, copy.page.hero.cue),
+      );
   sections.set("welcome", hero);
   main.append(hero);
 
@@ -185,12 +202,12 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
       photo("ceremony-lace", "50vw"),
       h(
         "div",
-        { class: "wine-card rv" },
-        sectionTitle("ceremonia-h", copy.page.ceremony.title, "wine-card__title"),
+        { class: "olive-card rv" },
+        sectionTitle("ceremonia-h", copy.page.ceremony.title, "olive-card__title"),
         h("p", { class: "caps-s" }, weekdayDate(cfg.date)),
-        c.time && h("p", { class: "wine-card__big" }, c.time),
-        h("p", { class: "wine-card__where" }, bindOrphans(c.name)),
-        h("p", { class: "wine-card__addr" }, bindOrphans(c.address)),
+        c.time && h("p", { class: "olive-card__big" }, c.time),
+        h("p", { class: "olive-card__where" }, bindOrphans(c.name)),
+        h("p", { class: "olive-card__addr" }, bindOrphans(c.address)),
         mapLink(c.name, c.lat, c.lng),
       ),
     );
@@ -210,7 +227,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     const band = h(
       "section",
       { class: "pg-sec band", "data-part": "countdown", "aria-labelledby": "odliczanie-h" },
-      photo("rsvp-roses", "100vw", "pg-bg band__tex"),
+      photo("roses-garden", "100vw", "pg-bg band__tex"),
       h("h2", { id: "odliczanie-h", class: "caps-s rv" }, copy.page.countdown.title),
       h(
         "div",
@@ -238,7 +255,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     const sec = h(
       "section",
       { class: "pg-sec reception", "data-section": "reception", id: "przyjecie", "aria-labelledby": "przyjecie-h" },
-      photo("candles-brick", cfg.ceremony ? "50vw" : "100vw"),
+      photo("eucalyptus", cfg.ceremony ? "50vw" : "100vw"),
       h(
         "div",
         { class: "reception__in rv" },
@@ -286,11 +303,11 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
       { class: "duo__sec", "data-section": "bus", id: "autobus", "aria-labelledby": "autobus-h" },
       h(
         "div",
-        { class: "wine-card rv" },
-        sectionTitle("autobus-h", copy.page.bus.title, "wine-card__title"),
-        ...paragraphs(cfg.bus.info, "wine-card__text"),
-        cfg.bus.stops.length > 0 && h("p", { class: "caps-s wine-card__sub" }, copy.page.bus.stops),
-        cfg.bus.stops.length > 0 && h("ul", { class: "wine-card__list" }, ...cfg.bus.stops.map((s) => h("li", {}, s))),
+        { class: "olive-card rv" },
+        sectionTitle("autobus-h", copy.page.bus.title, "olive-card__title"),
+        ...paragraphs(cfg.bus.info, "olive-card__text"),
+        cfg.bus.stops.length > 0 && h("p", { class: "caps-s olive-card__sub" }, copy.page.bus.stops),
+        cfg.bus.stops.length > 0 && h("ul", { class: "olive-card__list" }, ...cfg.bus.stops.map((s) => h("li", {}, s))),
       ),
     );
     sections.set("bus", sec);
@@ -302,9 +319,9 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
       { class: "duo__sec", "data-section": "lodging", id: "nocleg", "aria-labelledby": "nocleg-h" },
       h(
         "div",
-        { class: "wine-card rv" },
-        sectionTitle("nocleg-h", copy.page.lodging.title, "wine-card__title"),
-        ...paragraphs(cfg.lodging.info, "wine-card__text"),
+        { class: "olive-card rv" },
+        sectionTitle("nocleg-h", copy.page.lodging.title, "olive-card__title"),
+        ...paragraphs(cfg.lodging.info, "olive-card__text"),
       ),
     );
     sections.set("lodging", sec);
@@ -320,7 +337,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
       "section",
       { class: "pg-sec rsvp", "data-section": "rsvp", id: "rsvp", "aria-labelledby": "rsvp-h" },
       h("span", { id: "rsvp-h", hidden: true }, copy.rsvp.title),
-      photo("reception-hall"),
+      photo("roses-garden"),
       rsvpSlot,
     );
     sections.set("rsvp", sec);
@@ -332,7 +349,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     const sec = h(
       "section",
       { class: "pg-sec gifts", "data-section": "gifts", id: "prezenty", "aria-labelledby": "prezenty-h" },
-      photo("flowers-paper"),
+      photo("olive"),
       h(
         "div",
         { class: "pg-in rv" },

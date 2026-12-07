@@ -6,7 +6,8 @@
 //   node tools/overlap-check.mjs http://127.0.0.1:5173/    # działający `npm run dev` (parametry podglądu tylko w DEV)
 //
 // Warianty: zaproszenie osobiste (?z=K7M2PQX, atrapa API), wejście ogólne, długie imiona (?greeting=…).
-// Dla każdego ekranu: stan zamknięty + klatki 200 / 400 / 600 ms otwierania (napisy z kryciem > 5 %).
+// Dla każdego ekranu: stan zamknięty + klatka 150 ms (nacisk na pieczęć). Od 180 ms cała koperta jedzie i maleje do kieszeni
+// na stronie jedną wspólną transformacją — napisy nie ruszają się względem koperty, a progi w px nie pasują do pomniejszonej.
 // Pudełka tekstu = rzeczywisty atrament liter (canvas measureText wokół linii bazowej), pieczęć = zasięg wosku.
 // Na kopercie są tylko: powitanie (linia odręczna + wersaliki), pieczęć i „OTWÓRZ ZAPROSZENIE” (bez imion pary i daty).
 // Warunki: odstęp między każdą parą ≥ 8 px; wszystko ≥ 4 px od brzegów koperty; napisy poza klapką i ≥ 44 px od jej
@@ -24,7 +25,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const VIEWPORTS = [[320, 568], [360, 640], [360, 740], [360, 780], [375, 667], [384, 740], [384, 832], [390, 844],
   [412, 891], [412, 915], [414, 896], [430, 932], [768, 1024], [1366, 768], [1920, 1080],
   [844, 390], [740, 360], [1366, 657], [1280, 600]];
-const TIMES = [null, 200, 400, 600];
+const TIMES = [null, 150];
 const ONLY = process.env.VARIANT;
 const VARIANTS_ALL = [
   ['osobiste', 'z=K7M2PQX'],

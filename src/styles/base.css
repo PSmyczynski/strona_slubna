@@ -23,7 +23,7 @@ html {
 
 body {
   min-height: 100svh;
-  background: var(--color-wine);
+  background: var(--color-olive);
   color: var(--color-ivory);
   font-family: var(--font-serif);
   font-size: 1.125rem;
@@ -44,5 +44,5 @@ img {
 
 .script {
   font-family: var(--font-script);
-  color: var(--color-gold);
+  color: var(--color-taupe);
 }
