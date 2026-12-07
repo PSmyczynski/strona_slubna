@@ -47,19 +47,31 @@ export function drawSeams(svg: SVGSVGElement, w: number, h: number, apex: number
   svgEl("path", { d: `M0,0 L${w / 2},${pocket} L${w},0`, stroke: "rgba(26,28,14,.5)", "stroke-width": 2, fill: "none" }, svg);
 }
 
-/** Koronka wzdłuż obu krawędzi klapki: pasek WebP obrócony wzdłuż krawędzi. */
+/**
+ * Koronka wzdłuż obu krawędzi klapki: pasek WebP obrócony wzdłuż krawędzi. Na czubku paski łączą się na ukos jak
+ * w ramce: każdy sięga za czubek, a połówka hosta przycina go w osi koperty (bez tego pod czubkiem zostaje wcięcie,
+ * widoczne po pęknięciu pieczęci).
+ */
 export function laceStrips(host: HTMLElement, w: number, A: number, shadow: boolean): HTMLElement[] {
-  host.querySelectorAll(".env-lace").forEach((n) => n.remove());
+  host.querySelectorAll(".env-lace-half").forEach((n) => n.remove());
   const len = Math.hypot(w / 2, A);
-  const ang = (Math.atan2(A, w / 2) * 180) / Math.PI;
-  return ([[0, 0, ang], [w / 2, A, -ang]] as const).map(([x, y, a]) => {
+  const rad = Math.atan2(A, w / 2), ang = (rad * 180) / Math.PI;
+  const over = LACE.height * 2;   // zakładka za czubkiem: więcej niż głębokość wzoru × tg kąta klapki
+  return ([
+    [0, 0, ang, "inset(0 50% 0 0)"],
+    [w / 2 - over * Math.cos(rad), A + over * Math.sin(rad), -ang, "inset(0 0 0 50%)"],
+  ] as const).map(([x, y, a, clip]) => {
+    const half = document.createElement("div");
+    half.className = "env-lace-half";
+    half.style.clipPath = clip;
     const d = document.createElement("div");
     d.className = "env-lace" + (shadow ? " env-lace--shadow" : "");
-    d.style.width = `${Math.ceil(len + 2)}px`;
+    d.style.width = `${Math.ceil(len + over + 2)}px`;
     d.style.left = `${x}px`;
     d.style.top = `${y - LACE.top}px`;
     d.style.transform = `rotate(${a}deg)`;
-    host.appendChild(d);
+    half.appendChild(d);
+    host.appendChild(half);
     return d;
   });
 }

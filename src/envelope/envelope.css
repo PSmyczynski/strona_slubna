@@ -62,6 +62,7 @@ html.env-locked [data-envelope-reveal] { opacity: 0 !important; }
   background: linear-gradient(180deg, rgba(250, 248, 230, .10), rgba(0,0,0,0) 45%, rgba(12, 24, 16, .16)); }
 .env-lace { position: absolute; left: 0; top: 0; height: 48px; transform-origin: 0 8px;
   background: url("/img/envelope/flap-lace.webp") 0 0 / 760px 48px no-repeat; pointer-events: none; }
+.env-lace-half { position: absolute; inset: 0; pointer-events: none; }
 .env-lace--shadow { background-image: url("/img/envelope/flap-lace-shadow.webp"); }
 /* koronka z pliku jest bordowa — tu przefarbowana na ecru z nutą szałwii (filtr statyczny, nie animowany) */
 .env-lace:not(.env-lace--shadow) { filter: hue-rotate(100deg) saturate(.22) brightness(2.1); }
