@@ -35,7 +35,7 @@
 .hero__cue::after { content: ""; width: 1px; height: 26px; background: currentColor; }
 .hero .hero__names:focus { outline: none; }
 
-/* --- koperta: tył, zdjęcie w łuku, karta w paski, kieszeń z pieczęcią N&P, szałwiowa pieczęć z datą --- */
+/* --- koperta: tył, zdjęcie w łuku, karta w paski, kieszeń z pieczęcią N&P, szałwiowe serce z datą --- */
 .hero__env {
   --w: clamp(240px, calc((100svh - 470px) / 1.08), min(84vw, 380px));
   position: relative; width: var(--w); height: calc(var(--w) * .66); margin-top: calc(var(--w) * .44); flex: none;
@@ -66,14 +66,17 @@
 .hero__env-front::after { clip-path: polygon(0 100%, 50% 46%, 100% 100%); background-color: #59613c;
   filter: drop-shadow(0 -1px 1px rgba(30,32,16,.25)); }
 .hero__env-seal { position: absolute; z-index: 1; left: calc(50% - var(--w) * .09); top: 66%; width: calc(var(--w) * .18); height: auto; }
-.hero__dateseal { z-index: 5; left: calc(50% - var(--w) * .17); top: calc(var(--w) * .1); width: calc(var(--w) * .34); aspect-ratio: 1;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 49% 51% 48% 52% / 52% 48% 51% 49%;
-  background: radial-gradient(circle at 36% 30%, #b3bea3, #8a9877 55%, #6f7c5c);
-  box-shadow: inset 0 2px 3px rgba(255,255,255,.3), inset 0 -4px 7px rgba(30,32,16,.3), 0 4px 8px rgba(30,32,16,.3); }
-.hero__dateseal::before { content: ""; position: absolute; inset: 11%; border-radius: 50%; border: 1px solid rgba(250,247,241,.45);
-  box-shadow: inset 0 1px 2px rgba(30,32,16,.25); }
-.hero__dateseal .hero__date { font-family: var(--font-caps); font-size: max(10px, calc(var(--w) * .036)); letter-spacing: .04em; text-indent: 0;
+/* szałwiowe serce z datą, wsunięte do kieszeni (nad kartą, pod przodem koperty) — kształt maską SVG, cień filtrem rodzica */
+.hero__heart { z-index: 3; left: calc(50% - var(--w) * .2); top: calc(var(--w) * .03); width: calc(var(--w) * .4); aspect-ratio: 10 / 9;
+  filter: drop-shadow(0 4px 6px rgba(30,32,16,.3)); }
+.hero__heart::before, .hero__heart::after { content: ""; position: absolute; inset: 0; }
+.hero__heart::before { background: radial-gradient(circle at 34% 26%, #b3bea3, #8a9877 50%, #6f7c5c);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 90'%3E%3Cpath d='M50 88C20 66 2 48 2 28 2 12 14 2 28 2c10 0 18 6 22 14C54 8 62 2 72 2c14 0 26 10 26 26 0 20-18 38-48 60z'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 90'%3E%3Cpath d='M50 88C20 66 2 48 2 28 2 12 14 2 28 2c10 0 18 6 22 14C54 8 62 2 72 2c14 0 26 10 26 26 0 20-18 38-48 60z'/%3E%3C/svg%3E") 0 0 / 100% 100%; }
+/* wewnętrzna kreska jak na dawnej pieczęci */
+.hero__heart::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 90'%3E%3Cpath d='M50 88C20 66 2 48 2 28 2 12 14 2 28 2c10 0 18 6 22 14C54 8 62 2 72 2c14 0 26 10 26 26 0 20-18 38-48 60z' transform='translate(50 45) scale(.84) translate(-50 -45)' fill='none' stroke='%23f5f0e6' stroke-opacity='.5' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 100% 100%; }
+.hero__heart .hero__date { position: absolute; z-index: 1; left: 0; right: 0; top: 33%; margin: 0; text-align: center; line-height: 1;
+  font-family: var(--font-caps); font-size: max(10px, calc(var(--w) * .036)); letter-spacing: .04em; text-indent: 0;
   color: var(--color-ivory); text-shadow: 0 1px 1px rgba(30,32,16,.35); white-space: nowrap; }
 
 /* wejście wydarzeniowe (QR na stołach): krótki pierwszy ekran bez koperty, galeria od razu pod nim */

@@ -1,19 +1,19 @@
 /**
  * Choreografia otwarcia jak w zaproszeniu z TikToka (blahaus): nacisk na pieczęć, potem zamknięta koperta przechodzi
  * — ruchem i przenikaniem — w otwartą kopertę na pierwszym ekranie strony, a z jej kieszeni po kolei wychodzą karty.
- * Web Animations API, tylko transform i opacity. Czasy w ms:
- *   0–160      nacisk na pieczęć (skala 0,95); gaśnie „OTWÓRZ ZAPROSZENIE” (i „Pomiń”)
- *   180–1000   koperta jedzie i maleje do kieszeni otwartej koperty na stronie (FLIP); gaśnie od 380 ms
- *   150–950    tło z różami przenika w papier strony
- *   340 →      elementy pierwszego ekranu z [data-env-intro] pojawiają się po kolei co 110 ms (każdy 700 ms)
- *   koniec     gdy skończy się ostatni z nich (najwcześniej 1000)
+ * Web Animations API, tylko transform i opacity. Czasy w ms (o 20 % dłuższe niż pierwotnie — prośba Piotra):
+ *   0–192      nacisk na pieczęć (skala 0,95); gaśnie „OTWÓRZ ZAPROSZENIE” (i „Pomiń”)
+ *   216–1200   koperta jedzie i maleje do kieszeni otwartej koperty na stronie (FLIP); gaśnie od 456 ms
+ *   180–1140   tło z różami przenika w papier strony
+ *   408 →      elementy pierwszego ekranu z [data-env-intro] pojawiają się po kolei co 132 ms (każdy 840 ms)
+ *   koniec     gdy skończy się ostatni z nich (najwcześniej 1200)
  */
 import { flipCss, type FlipTransform, type Rect } from "./flip";
 import type { EnvelopeParts } from "./dom";
 import type { Geometry } from "./layout";
 
-export const MOVE = { a: 180, dur: 820 };
-export const INTRO = { a: 340, step: 110, dur: 700 };
+export const MOVE = { a: 216, dur: 984 };
+export const INTRO = { a: 408, step: 132, dur: 840 };
 const EASE = "cubic-bezier(.45,0,.2,1)";
 const EASE_OUT = "cubic-bezier(.2,.7,.25,1)";
 
@@ -71,18 +71,18 @@ export function playChoreography(p: EnvelopeParts, G: Geometry, cast: Cast): Pla
 
   try {
     // 1. nacisk; napisy pod pieczęcią gasną
-    run(p.sealIn, [{ transform: "scale(1)" }, { transform: "scale(.95)", offset: 0.5 }, { transform: "scale(1)" }], 0, 320, "ease-in-out");
-    run(p.sShadow, [{ opacity: 1 }, { opacity: 0.6 }], 0, 160, "ease-out");
-    run(p.hint, [{ opacity: 1 }, { opacity: 0 }], 0, 220, "ease-out");
-    if (p.skip) run(p.skip, [{ opacity: 0.72 }, { opacity: 0 }], 0, 220, "ease-out");
+    run(p.sealIn, [{ transform: "scale(1)" }, { transform: "scale(.95)", offset: 0.5 }, { transform: "scale(1)" }], 0, 384, "ease-in-out");
+    run(p.sShadow, [{ opacity: 1 }, { opacity: 0.6 }], 0, 192, "ease-out");
+    run(p.hint, [{ opacity: 1 }, { opacity: 0 }], 0, 264, "ease-out");
+    if (p.skip) run(p.skip, [{ opacity: 0.72 }, { opacity: 0 }], 0, 264, "ease-out");
     // 2. koperta przechodzi w kieszeń na stronie i gaśnie, tło przenika w papier
     if (cast.to) {
       const t = flipCss(moveTransform(G, cast.to));
       run(p.obj, [{ transform: "translate(0px,0px) scale(1)" }, { transform: t }], MOVE.a, MOVE.dur, EASE);
     }
-    run(p.obj, [{ opacity: 1 }, { opacity: 0 }], MOVE.a + 200, MOVE.dur - 200, "ease-in");
-    run(p.bg, [{ opacity: 1 }, { opacity: 0 }], 150, 800, "ease-in-out");
-    cue(150, cast.onLit);
+    run(p.obj, [{ opacity: 1 }, { opacity: 0 }], MOVE.a + 240, MOVE.dur - 240, "ease-in");
+    run(p.bg, [{ opacity: 1 }, { opacity: 0 }], 180, 960, "ease-in-out");
+    cue(180, cast.onLit);
     // 3. pierwszy ekran: otwarta koperta i karty wychodzą z kieszeni po kolei
     cast.intro.forEach((el, i) => run(el, introFrames(el.dataset.envIntro), INTRO.a + i * INTRO.step, INTRO.dur, EASE_OUT));
   } catch (e) {

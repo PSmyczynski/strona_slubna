@@ -155,7 +155,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     : h(
         "section",
         { class: "hero", "data-section": "welcome" },
-        // otwarta koperta jak w zaproszeniu z TikToka: zdjęcie w łuku, karta w paski z imionami, pieczęć z datą
+        // otwarta koperta jak w zaproszeniu z TikToka: zdjęcie w łuku, karta w paski z imionami, serce z datą (wszystko w kieszeni)
         h(
           "div",
           { class: "hero__env" },
@@ -166,12 +166,12 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
             h("img", { src: `${IMG}roses-arch-600.webp`, alt: "", decoding: "async" }),
           ),
           h("div", { class: "hero__card", "data-env-intro": "rise" }, h("div", { class: "hero__card-in" }, caps, names)),
+          h("div", { class: "hero__heart", "data-env-intro": "rise" }, date),
           h(
             "div",
             { class: "hero__env-front", "aria-hidden": "true" },
             h("img", { class: "hero__env-seal", src: `${IMG}envelope/seal.webp`, alt: "", decoding: "async" }),
           ),
-          h("div", { class: "hero__dateseal", "data-env-intro": "pop" }, date),
         ),
         h(
           "div",
