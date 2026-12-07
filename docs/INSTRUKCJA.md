@@ -63,7 +63,15 @@ Przykład miejsca (`ceremony` i `reception` mają taki sam układ):
 `lat` i `lng` to współrzędne (liczby z kropką, bez cudzysłowów) — w Mapach Google kliknijcie prawym przyciskiem miejsce i skopiujcie
 dwie liczby z pierwszej pozycji menu. `time` może być `null`.
 
-Co jest dziś ustawione: imiona, data 18.08.2028 i sala Sarah (Kuklice). Reszta pól jest jeszcze pusta (`null` / `[]`) — dopiszcie, gdy będą znane.
+**Co jest dziś ustawione:** prawdziwe są imiona, data 18.08.2028 i sala Sarah (Kuklice). Pozostałe pola (kościół, godziny, plan dnia,
+autobus, nocleg, prezenty, telefony, termin odpowiedzi) to **przykładowe dane** do obejrzenia całej strony — plik ma na górze pole
+`"przykladoweDane": true`. Dopóki ono jest, lokalne budowanie pokazuje ostrzeżenie, a **publikacja na GitHubie się zatrzymuje**, żeby
+zmyślone godziny i telefony nie trafiły do gości. Zastąpcie przykłady prawdziwymi danymi (albo `null` / `[]`) i usuńcie tę linijkę.
+
+**Tytuł karty i podgląd linku** (to, co widać po wklejeniu adresu w Messengerze, WhatsAppie czy SMS-ie) powstają same z imion, daty
+i miejsca wesela. Obraz podglądu (`public/og.jpg`) i ikony strony (`public/favicon-48.png`, `public/apple-touch-icon.png`) to zrzuty
+koperty — po zmianie jej wyglądu wygenerujcie je od nowa poleceniem `npm run make:share` (potrzebny Chrome lub Edge). Facebook
+wymaga do podglądu pełnego adresu obrazu, więc ustawcie `siteUrl`.
 Po zmianie pliku: zatwierdźcie i wypchnijcie zmianę na `main` (albo poproście o to osobę, która prowadzi repozytorium); po 1–2 minutach strona jest
 zaktualizowana.
 
@@ -104,7 +112,7 @@ To normalne — to Wasz własny skrypt. Skrypt potrzebuje dostępu do Arkusza i 
 
 ### 3.4. Zakładki i kody
 
-W Arkuszu: **Wesele → Utwórz arkusze** (jednorazowo; powstają zakładki Zaproszenia, Odpowiedzi, Podsumowanie), a potem
+W Arkuszu: **Wesele → Utwórz arkusze** (jednorazowo; powstają zakładki Zaproszenia, Odpowiedzi, Podsumowanie i Zdjęcia — zakładkę Zdjęcia skrypt założy też sam przy pierwszym zdjęciu; ponowne uruchomienie nie rusza danych w istniejących zakładkach), a potem
 **Wesele → Generuj brakujące kody** po każdym dopisaniu gości ręcznie w Arkuszu (goście dodani przez panel dostają kod automatycznie).
 
 ---
@@ -224,8 +232,18 @@ Zakładka **Raport** zawiera zestawienie: kto będzie, kto nie, kto nie odpowied
 
 - **Gdzie są zdjęcia gości:** w folderze na Dysku Google, którego ID jest we właściwości `PHOTOS_FOLDER_ID`. Nazwy plików mają postać
   `RRRRMMDD-GGMMSS_Podpis.jpg`.
-- **Usunięcie zdjęcia:** otwórzcie ten folder na <https://drive.google.com>, zaznaczcie niechciany plik i przenieście go do **kosza**. Z galerii zniknie
-  po odświeżeniu (do ok. 30 sekund — lista zdjęć jest krótko buforowana). Sprawdźcie to raz na prawdziwym wdrożeniu (punkt 8).
+- **Lista zdjęć galerii** jest w Arkuszu, w zakładce **Zdjęcia** (czas, ID pliku, podpis, kod zaproszenia, kolumna **Usunięte**).
+  Skrypt dopisuje tam każde wgrane zdjęcie; dzięki temu galeria działa szybko także przy kilku tysiącach zdjęć.
+- **Usunięcie zdjęcia przez Was:** w zakładce **Zdjęcia** wpiszcie cokolwiek (np. `tak`) w kolumnie **Usunięte** przy danym wierszu —
+  zdjęcie zniknie z galerii po odświeżeniu (do ok. 30 sekund — lista jest krótko buforowana). Plik na Dysku zostaje; możecie go też
+  sami przenieść do kosza.
+- **Pliki ruszane bezpośrednio na Dysku:** jeśli przeniesiecie zdjęcie do kosza na Dysku albo wrzucicie tam własne pliki JPEG,
+  wybierzcie w Arkuszu **Wesele → Uzgodnij zdjęcia z Dyskiem**: zdjęcia z kosza zostaną ukryte („kosz na Dysku” w kolumnie
+  **Usunięte**), a nowe pliki z folderu dopisane do galerii.
+- **Goście mogą usunąć własne zdjęcie** (przycisk **Usuń** w powiększeniu) — tylko na tym telefonie, z którego je wgrali. Plik trafia
+  do kosza na Dysku (30 dni na przywrócenie), a w kolumnie **Usunięte** pojawia się „usunięte przez gościa”.
+- **iPhone i HEIC:** strona przyjmuje zdjęcia JPEG, PNG i WebP (wybrane z galerii iPhone’a są zwykle zamieniane na JPEG automatycznie).
+  Pliku HEIC przeglądarka nie potrafi otworzyć — gość zobaczy prośbę, by wybrać zdjęcie z galerii albo zrobić zrzut ekranu.
 - **Ukrycie / pokazanie galerii:** galeria jest widoczna w zaproszeniach osobistych od daty `gallery.visibleFrom` w `wedding.json`
   (np. `"2028-08-18"` — od dnia wesela). `null` = zawsze widoczna, data w przyszłości = ukryta do tego dnia. Zmiana wymaga publikacji strony (punkt 1).
   Kod ze stołów (`?g=`) pokazuje galerię zawsze, niezależnie od tej daty.
@@ -272,7 +290,12 @@ Jeśli zmieniacie adres strony po wydrukowaniu zaproszeń, stare kody QR przesta
 - [ ] **Zdjęcie:** wgrajcie zdjęcie z telefonu przez galerię — trafia do folderu na Dysku i widać je w galerii; usuńcie testowe z Dysku.
 - [ ] **Wydrukujcie jeden kod QR** (z panelu) i zeskanujcie telefonem — otwiera się właściwa strona pod docelowym adresem (a nie `localhost`).
 - [ ] **Kod QR ze stołu:** zeskanujcie wydrukowany kod telefonem, otwórzcie galerię i wgrajcie zdjęcie — pojawia się w galerii.
-- [ ] **Kosz:** przenieście testowe zdjęcie w Dysku do kosza i sprawdźcie, że znika z galerii (po ok. 30 s) — to jedyny sprawdzian na prawdziwym wdrożeniu.
+- [ ] **Usuwanie zdjęć:** usuńcie testowe zdjęcie przyciskiem **Usuń** w galerii (z telefonu, z którego je wgraliście) i sprawdźcie, że znika
+  z galerii i trafia do kosza na Dysku; drugie ukryjcie wpisem w kolumnie **Usunięte** w zakładce **Zdjęcia**.
+- [ ] **Przykładowe dane usunięte:** w `wedding.json` nie ma już pola `"przykladoweDane": true` (z nim publikacja na GitHubie się zatrzyma),
+  a teksty, godziny, przystanki i telefony są prawdziwe.
+- [ ] **Podgląd linku:** wklejcie adres strony w Messengerze lub WhatsAppie — widać kopertę, imiona i datę. Po zmianie wyglądu koperty
+  wygenerujcie obraz od nowa (`npm run make:share`, punkt 2).
 - [ ] **Test obciążenia:** ok. 50 zdjęć wgranych z kilku telefonów jednocześnie — galeria nie zgłasza błędów limitu.
 - [ ] **iPhone (Safari):** galeria, wgrywanie zdjęcia i panel `/admin/` działają.
 - [ ] **Pierwsze logowanie do panelu** działa — zanotujcie, ile trwa (pierwsze wejście po dłuższej przerwie może potrwać kilkanaście sekund).
