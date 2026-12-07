@@ -1,4 +1,4 @@
-/* Formularz RSVP — karta oliwkowa (wygląd „Szałwia”), kafle jak w makiecie burgund.html v2.
+/* Formularz RSVP — zielona karta (wygląd „Zaczarowany ogród”), kafle jak w makiecie burgund.html v2.
    Sekcję ze zdjęciem w tle i paddingiem (.rsvp) tworzy strona; tu tylko karta. */
 .rsvp-card {
   position: relative;
@@ -6,13 +6,13 @@
   max-width: 640px;
   margin: 0 auto;
   color: var(--color-ivory);
-  background: rgba(74, 77, 49, 0.88);
+  background: rgba(53, 81, 63, 0.88);
   -webkit-backdrop-filter: blur(7px);
   backdrop-filter: blur(7px);
   border: 1px solid rgba(245, 240, 230, 0.22);
   border-radius: 10px;
   padding: 40px 20px 30px;
-  box-shadow: 0 30px 60px rgba(20, 22, 12, 0.45);
+  box-shadow: 0 30px 60px rgba(12, 24, 16, 0.45);
   font-family: var(--font-serif);
   font-size: 17px;
   line-height: 1.4;
@@ -85,7 +85,7 @@
 .rsvp-card .tiles.small .tile > span { min-height: 50px; padding: 10px 8px; }
 .rsvp-card .tile-in:checked + span {
   background: var(--color-ivory);
-  color: var(--color-olive);
+  color: var(--color-green);
   border-color: var(--color-ivory);
   font-weight: 600;
 }
@@ -112,7 +112,7 @@
   border: 1.5px solid var(--color-ivory);
   border-radius: 4px;
 }
-.rsvp-card .tile-in:checked + span::before { background: var(--color-ivory); box-shadow: inset 0 0 0 3px var(--color-olive-deep); }
+.rsvp-card .tile-in:checked + span::before { background: var(--color-ivory); box-shadow: inset 0 0 0 3px var(--color-green-deep); }
 .rsvp-card .check .tile-in:checked + span { border-color: var(--color-ivory); background: rgba(245, 240, 230, 0.12); color: var(--color-ivory); font-weight: 500; }
 
 /* pola tekstowe i listy */
@@ -194,7 +194,7 @@
   padding: 17px;
   cursor: pointer;
   background: var(--color-ivory);
-  color: var(--color-olive);
+  color: var(--color-green);
   border: 0;
   border-radius: 999px;
   font-family: var(--font-serif);
@@ -202,7 +202,7 @@
   font-weight: 600;
   letter-spacing: 0.5em;
   text-indent: 0.5em;
-  box-shadow: 0 6px 18px rgba(20, 22, 12, 0.35);
+  box-shadow: 0 6px 18px rgba(12, 24, 16, 0.35);
 }
 .rsvp-card .send:hover:not(:disabled), .rsvp-card .rsvp-change:hover { background: #fff; }
 .rsvp-card .send:disabled { opacity: 0.7; cursor: progress; }

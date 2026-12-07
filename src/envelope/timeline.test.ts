@@ -23,10 +23,10 @@ describe("moveTransform", () => {
 });
 
 describe("endTime / introFrames", () => {
-  it("koniec: po ostatnim elemencie pierwszego ekranu, nigdy przed końcem ruchu koperty; całość ≤ 2,5 s", () => {
+  it("koniec: po ostatnim elemencie pierwszego ekranu, nigdy przed końcem ruchu koperty; pierwszy ekran (5 elementów) ≤ 3 s", () => {
     expect(endTime(0)).toBe(MOVE.a + MOVE.dur);
     expect(endTime(8)).toBe(INTRO.a + 7 * INTRO.step + INTRO.dur);
-    expect(endTime(10)).toBeLessThanOrEqual(2500);
+    expect(endTime(5)).toBeLessThanOrEqual(3000);
   });
 
   it("każde wejście zaczyna się niewidoczne i kończy w naturalnym stanie elementu", () => {

@@ -21,7 +21,7 @@ export function createMockApi(): Api {
       plusOne: false, bus: false, lodging: false, response: null,
     }],
   ]);
-  const samples = ["ceremony-lace", "reception-hall", "flowers-paper", "candles-brick"];
+  const samples = ["foxglove", "hollyhock", "peonies", "daisies"];
   const tokens = new Map<string, string>();
   let counter = 0;
   const mkPhoto = (name: string, author: string, createdAt: string): Photo => ({

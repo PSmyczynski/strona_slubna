@@ -30,7 +30,11 @@ export interface EnvelopeParts {
   seal: HTMLButtonElement;
   sealIn: HTMLElement;
   sShadow: HTMLImageElement;
+  sLeft: HTMLImageElement;
+  sRight: HTMLImageElement;
   sWhole: HTMLImageElement;
+  /** okruchy wosku odpryskujące przy pęknięciu */
+  crumbs: HTMLImageElement[];
   hint: HTMLButtonElement;
   skip: HTMLButtonElement | null;
 }
@@ -52,8 +56,14 @@ const SKELETON = `
     <button type="button" class="env-seal">
       <span class="env-seal__in">
         <img class="env-seal__shadow" alt="" draggable="false">
+        <img class="env-seal__left" alt="" draggable="false">
+        <img class="env-seal__right" alt="" draggable="false">
         <img class="env-seal__whole" alt="" draggable="false">
       </span>
+      <img class="env-seal__crumb" alt="" draggable="false">
+      <img class="env-seal__crumb" alt="" draggable="false">
+      <img class="env-seal__crumb" alt="" draggable="false">
+      <img class="env-seal__crumb" alt="" draggable="false">
     </button>
     <button type="button" class="env-hint" tabindex="-1" aria-hidden="true"></button>
   </div>
@@ -93,6 +103,9 @@ export function buildEnvelope(o: BuildOptions): EnvelopeParts {
     return el;
   };
 
+  const crumbs = [...stage.querySelectorAll<HTMLImageElement>(".env-seal__crumb")];
+  crumbs.forEach((c, i) => (c.src = `${o.assets}seal-crumb-${i + 1}.webp`));
+
   let skip: HTMLButtonElement | null = null;
   if (o.showSkip) {
     skip = document.createElement("button");
@@ -124,7 +137,10 @@ export function buildEnvelope(o: BuildOptions): EnvelopeParts {
     seal: q<HTMLButtonElement>(".env-seal"),
     sealIn: q(".env-seal__in"),
     sShadow: img(".env-seal__shadow", "seal-shadow.webp"),
+    sLeft: img(".env-seal__left", "seal-left.webp"),
+    sRight: img(".env-seal__right", "seal-right.webp"),
     sWhole: img(".env-seal__whole", "seal.webp"),
+    crumbs,
     hint: q<HTMLButtonElement>(".env-hint"),
     skip,
   };

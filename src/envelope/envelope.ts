@@ -18,7 +18,7 @@ import "./envelope.css";
 import { buildEnvelope, type EnvelopeParts } from "./dom";
 import type { Rect } from "./flip";
 import { capsWidth, fitGreeting } from "./fit";
-import { SEAL, computeGeometry, envelopeBox, pocketWidth, type Geometry } from "./layout";
+import { CRUMBS, CRUMB_POS, SEAL, computeGeometry, envelopeBox, pocketWidth, type Geometry } from "./layout";
 import { hasSeenEnvelope, markEnvelopeSeen } from "./seen";
 import { splitGreeting, type Greeting } from "./text";
 import { drawSeams, laceStrips, poly } from "./textures";
@@ -161,6 +161,13 @@ export function mountEnvelope(root: HTMLElement, opts: EnvelopeOptions): Promise
     p.seal.style.setProperty("--is", `${g.seal.is}px`);
     p.seal.style.setProperty("--ix", `${g.seal.ix}px`);
     p.seal.style.setProperty("--iy", `${g.seal.iy}px`);
+    p.crumbs.forEach((c, i) => {
+      const w = (CRUMBS[i] / 3) * (g.D / 176);
+      c.style.width = `${w}px`;
+      c.style.height = `${w}px`;
+      c.style.left = `${CRUMB_POS[i][0] * g.D - w / 2}px`;
+      c.style.top = `${CRUMB_POS[i][1] * g.D - w / 2}px`;
+    });
 
     // powitanie na kieszeni pod woskiem, „OTWÓRZ ZAPROSZENIE” przy dolnej krawędzi
     p.toText.style.top = `${g.greetTop}px`;
@@ -267,7 +274,7 @@ export function mountEnvelope(root: HTMLElement, opts: EnvelopeOptions): Promise
 
     if (opts.freezeAt != null) {
       // podgląd: otwórz po załadowaniu czcionek i obrazów pieczęci (pomiary jak w prawdziwym kliknięciu)
-      const imgs = [p.sWhole, p.sShadow].map((i) => i.decode().catch(() => undefined));
+      const imgs = [p.sWhole, p.sLeft, p.sRight, p.sShadow, ...p.crumbs].map((i) => i.decode().catch(() => undefined));
       void Promise.all([document.fonts?.ready, ...imgs]).then(() => open());
     }
   });

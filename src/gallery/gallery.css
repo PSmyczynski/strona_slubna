@@ -1,4 +1,4 @@
-/* Galeria zdjęć gości — „Szałwia”: oliwkowa karta z lnem, kość słoniowa, taupe. */
+/* Galeria zdjęć gości — „Zaczarowany ogród”: zielona karta z lnem, kość słoniowa. */
 .gallery {
   position: relative;
   max-width: 1100px;
@@ -6,9 +6,9 @@
   padding: 46px 22px 42px;
   color: var(--color-ivory);
   text-align: center;
-  background: var(--color-olive-paper-deep) url("/img/linen-828.webp") center / cover;
+  background: var(--color-green-paper-deep) url("/img/linen-828.webp") center / cover;
   background-blend-mode: soft-light;
-  box-shadow: 0 2px 4px rgba(40, 42, 25, 0.25), 0 24px 50px rgba(40, 42, 25, 0.35);
+  box-shadow: 0 2px 4px rgba(28, 44, 34, 0.25), 0 24px 50px rgba(28, 44, 34, 0.35);
 }
 .gallery::before {
   content: "";
@@ -77,7 +77,7 @@
   border: 1px solid var(--color-sage-soft);
   border-radius: 2px;
 }
-.gallery__author input::placeholder { color: rgba(63, 66, 50, 0.5); }
+.gallery__author input::placeholder { color: rgba(51, 67, 58, 0.5); }
 
 .gallery__add {
   position: relative;
@@ -94,7 +94,7 @@
   color: var(--color-ink);
   background: var(--color-ivory);
   border: 1px solid var(--color-sage-soft);
-  box-shadow: 0 0 0 4px rgba(245, 240, 230, 0.18), 0 10px 22px rgba(40, 42, 26, 0.35);
+  box-shadow: 0 0 0 4px rgba(245, 240, 230, 0.18), 0 10px 22px rgba(28, 44, 34, 0.35);
   cursor: pointer;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
@@ -119,7 +119,7 @@
   padding: 12px 16px 12px 52px;
   text-align: left;
   color: #ffe3dc; /* jasny róż na ciemnej oliwce, kontrast > 7:1 */
-  background: rgba(40, 42, 26, 0.45);
+  background: rgba(28, 44, 34, 0.45);
   border: 1px solid rgba(255, 200, 190, 0.55);
   border-left-width: 4px;
 }
@@ -135,7 +135,7 @@
   text-align: center;
   font-family: var(--font-caps);
   font-size: 1.1rem;
-  color: var(--color-olive-deep);
+  color: var(--color-green-deep);
   background: #ffe3dc;
   border-radius: 50%;
 }
@@ -177,9 +177,9 @@
   aspect-ratio: 1;
   padding: 0;
   overflow: hidden;
-  background: var(--color-olive-deep);
+  background: var(--color-green-deep);
   border: 3px solid var(--color-ivory);
-  box-shadow: 0 6px 14px rgba(40, 42, 26, 0.4);
+  box-shadow: 0 6px 14px rgba(28, 44, 34, 0.4);
   cursor: zoom-in;
 }
 .gallery__item:focus-visible { outline: 2px solid var(--color-sage-soft); outline-offset: 2px; }
@@ -196,7 +196,7 @@
   justify-content: center;
   gap: 12px;
   padding: 56px 12px 24px;
-  background: rgba(34, 36, 22, 0.94);
+  background: rgba(24, 40, 30, 0.94);
 }
 .gallery__lightbox[hidden] { display: none; }
 .gallery__full {
@@ -236,7 +236,7 @@
 }
 .gallery__dl:hover, .gallery__del:hover, .gallery__more:hover { background: rgba(245, 240, 230, 0.1); }
 .gallery__del[hidden], .gallery__more[hidden] { display: none; }
-.gallery__del[data-confirm="1"] { color: var(--color-olive-deep); background: var(--color-ivory); }
+.gallery__del[data-confirm="1"] { color: var(--color-green-deep); background: var(--color-ivory); }
 .gallery__del:disabled { opacity: 0.6; cursor: progress; }
 .gallery__more { margin-top: 22px; font-size: 1rem; }
 .gallery__box-status { font-style: italic; color: var(--color-ivory); }
@@ -250,7 +250,7 @@
   font-size: 2.6rem;
   line-height: 1;
   color: var(--color-ivory);
-  background: rgba(34, 36, 22, 0.5);
+  background: rgba(24, 40, 30, 0.5);
   border: 1px solid rgba(245, 240, 230, 0.35);
   border-radius: 999px;
   transform: translateY(-50%);

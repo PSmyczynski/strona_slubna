@@ -1,7 +1,7 @@
 // Obraz podglądu linku i ikony strony (zrzuty z Chrome/Edge bez okna przez DevTools Protocol, jak overlap-check.mjs):
 //   public/og.jpg                1200×630 — zamknięta koperta z wejścia ogólnego (bez przycisku „Pomiń”);
 //                                pokazuje się w Messengerze, WhatsAppie, SMS-ie i na Facebooku po wklejeniu linku
-//   public/favicon-48.png        48×48   — pieczęć na oliwkowym tle (karta przeglądarki)
+//   public/favicon-48.png        48×48   — pieczęć na zielonym tle (karta przeglądarki)
 //   public/apple-touch-icon.png  180×180 — to samo, większe (skrót na ekranie głównym iPhone’a)
 //
 //   npm run make:share                                  # serwer Vite uruchamiany przez skrypt
@@ -63,10 +63,10 @@ const ENVELOPE_READY = `new Promise((res, rej) => { const t0 = Date.now(); (func
   if (Date.now() - t0 > 10000) return rej('koperta się nie pokazała: ' + (e && e.state()));
   setTimeout(poll, 40); })(); })`;
 
-// ikona: pieczęć (seal.webp ma tylko kilka % marginesu) na oliwkowym tle z tokenów strony
+// ikona: pieczęć (seal.webp ma tylko kilka % marginesu) na zielonym tle z tokenów strony
 const ICON_PAGE = (size) => `(() => {
-  document.documentElement.innerHTML = '<head><style>html,body{margin:0;background:#2B2D1E}' +
-    '.i{width:${size}px;height:${size}px;background:radial-gradient(70% 70% at 45% 40%,#7d8058,#676a45 55%,#4a4d31);' +
+  document.documentElement.innerHTML = '<head><style>html,body{margin:0;background:#1e2e24}' +
+    '.i{width:${size}px;height:${size}px;background:radial-gradient(70% 70% at 45% 40%,#6e8f72,#4f6e55 55%,#35513f);' +
     'display:grid;place-items:center;overflow:hidden}.i img{width:${Math.round(size * 0.94)}px;height:auto;display:block}</style></head>' +
     '<body><div class="i"><img src="${base}img/envelope/seal.webp" alt=""></div></body>';
   return document.querySelector('img').decode().then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

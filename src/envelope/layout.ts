@@ -28,6 +28,11 @@ export const SEAL = {
 /** Pasek koronki na brzegu klapki: wysokość (px CSS) i położenie krawędzi klapki w pasku. */
 export const LACE = { height: 48, top: 8 };
 
+/** Naturalne rozmiary okruchów wosku (px) — rysowane w 1/3 przy pieczęci 176 px. */
+export const CRUMBS = [64, 52, 44, 36] as const;
+/** Położenie okruchów w pieczęci (ułamki D). */
+export const CRUMB_POS = [[0.5, 0.3], [0.47, 0.55], [0.53, 0.7], [0.49, 0.42]] as const;
+
 /** Kwadratowa koperta: 88 % szerokości ekranu, najwyżej 80 % wysokości i 640 px (tablet). */
 export const SQUARE = { width: 0.88, height: 0.8, max: 640 };
 /** Czubek klapki (i środek pieczęci) — ułamek wysokości koperty, gdy jest miejsce. */

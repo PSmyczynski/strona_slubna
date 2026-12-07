@@ -1,5 +1,5 @@
 /**
- * Strona z informacjami — wygląd „Szałwia” (oliwka, szałwia, kość słoniowa, białe róże), rozbity na sekcje.
+ * Strona z informacjami — wygląd „Zaczarowany ogród” (zieleń ogrodu, kość słoniowa, kwiaty w wielu kolorach), rozbity na sekcje.
  * Treść wyłącznie z wedding.json (config) i src/copy.ts; RSVP i galerię montują ich moduły (mountRsvp, mountGallery).
  *
  * renderPage() buduje od razu wszystkie sekcje, które mają treść w configu; które z nich gość widzi, ustala potem
@@ -163,7 +163,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
           h(
             "div",
             { class: "hero__photo", "data-env-intro": "rise", "aria-hidden": "true" },
-            h("img", { src: `${IMG}roses-arch-600.webp`, alt: "", decoding: "async" }),
+            h("img", { src: `${IMG}roses-peach-600.webp`, alt: "", decoding: "async" }),
           ),
           h("div", { class: "hero__card", "data-env-intro": "rise" }, h("div", { class: "hero__card-in" }, caps, names)),
           h("div", { class: "hero__heart", "data-env-intro": "rise" }, date),
@@ -199,15 +199,15 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     const sec = h(
       "section",
       { class: "pg-sec ceremony", "data-section": "ceremony", id: "ceremonia", "aria-labelledby": "ceremonia-h" },
-      photo("ceremony-lace", "50vw"),
+      photo("foxglove", "50vw"),
       h(
         "div",
-        { class: "olive-card rv" },
-        sectionTitle("ceremonia-h", copy.page.ceremony.title, "olive-card__title"),
+        { class: "garden-card rv" },
+        sectionTitle("ceremonia-h", copy.page.ceremony.title, "garden-card__title"),
         h("p", { class: "caps-s" }, weekdayDate(cfg.date)),
-        c.time && h("p", { class: "olive-card__big" }, c.time),
-        h("p", { class: "olive-card__where" }, bindOrphans(c.name)),
-        h("p", { class: "olive-card__addr" }, bindOrphans(c.address)),
+        c.time && h("p", { class: "garden-card__big" }, c.time),
+        h("p", { class: "garden-card__where" }, bindOrphans(c.name)),
+        h("p", { class: "garden-card__addr" }, bindOrphans(c.address)),
         mapLink(c.name, c.lat, c.lng),
       ),
     );
@@ -255,7 +255,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     const sec = h(
       "section",
       { class: "pg-sec reception", "data-section": "reception", id: "przyjecie", "aria-labelledby": "przyjecie-h" },
-      photo("eucalyptus", cfg.ceremony ? "50vw" : "100vw"),
+      photo("hollyhock", cfg.ceremony ? "50vw" : "100vw"),
       h(
         "div",
         { class: "reception__in rv" },
@@ -296,18 +296,18 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   }
 
   /* ---------- Autobus i nocleg (dwie karty obok siebie na komputerze) ---------- */
-  const duo = h("div", { class: "duo" }, photo("lace-1"));
+  const duo = h("div", { class: "duo" }, photo("meadow-lavender"));
   if (!event && cfg.bus.info) {
     const sec = h(
       "section",
       { class: "duo__sec", "data-section": "bus", id: "autobus", "aria-labelledby": "autobus-h" },
       h(
         "div",
-        { class: "olive-card rv" },
-        sectionTitle("autobus-h", copy.page.bus.title, "olive-card__title"),
-        ...paragraphs(cfg.bus.info, "olive-card__text"),
-        cfg.bus.stops.length > 0 && h("p", { class: "caps-s olive-card__sub" }, copy.page.bus.stops),
-        cfg.bus.stops.length > 0 && h("ul", { class: "olive-card__list" }, ...cfg.bus.stops.map((s) => h("li", {}, s))),
+        { class: "garden-card rv" },
+        sectionTitle("autobus-h", copy.page.bus.title, "garden-card__title"),
+        ...paragraphs(cfg.bus.info, "garden-card__text"),
+        cfg.bus.stops.length > 0 && h("p", { class: "caps-s garden-card__sub" }, copy.page.bus.stops),
+        cfg.bus.stops.length > 0 && h("ul", { class: "garden-card__list" }, ...cfg.bus.stops.map((s) => h("li", {}, s))),
       ),
     );
     sections.set("bus", sec);
@@ -319,9 +319,9 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
       { class: "duo__sec", "data-section": "lodging", id: "nocleg", "aria-labelledby": "nocleg-h" },
       h(
         "div",
-        { class: "olive-card rv" },
-        sectionTitle("nocleg-h", copy.page.lodging.title, "olive-card__title"),
-        ...paragraphs(cfg.lodging.info, "olive-card__text"),
+        { class: "garden-card rv" },
+        sectionTitle("nocleg-h", copy.page.lodging.title, "garden-card__title"),
+        ...paragraphs(cfg.lodging.info, "garden-card__text"),
       ),
     );
     sections.set("lodging", sec);
@@ -337,7 +337,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
       "section",
       { class: "pg-sec rsvp", "data-section": "rsvp", id: "rsvp", "aria-labelledby": "rsvp-h" },
       h("span", { id: "rsvp-h", hidden: true }, copy.rsvp.title),
-      photo("roses-garden"),
+      photo("daisies"),
       rsvpSlot,
     );
     sections.set("rsvp", sec);
@@ -349,7 +349,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     const sec = h(
       "section",
       { class: "pg-sec gifts", "data-section": "gifts", id: "prezenty", "aria-labelledby": "prezenty-h" },
-      photo("olive"),
+      photo("peonies"),
       h(
         "div",
         { class: "pg-in rv" },
