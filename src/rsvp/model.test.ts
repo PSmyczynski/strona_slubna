@@ -65,7 +65,7 @@ describe("normalize", () => {
       },
       inv(),
     );
-    expect(r).toEqual({ attendance: { p1: false, p2: false }, companion: null, bus: null, lodging: null, notes: "hej" });
+    expect(r).toEqual({ attendance: { p1: false, p2: false }, companion: null, bus: null, lodging: null, afterParty: null, notes: "hej" });
   });
   it("bez autobusu w zaproszeniu → bus null", () => {
     const r = normalize({ ...base(), bus: { wanted: true, seats: 2, stop: null } }, inv({ bus: false }));
@@ -106,5 +106,29 @@ describe("validate — komunikaty w liczbie pojedynczej dla jednej osoby", () =>
     const withPlus = inv({ people: [{ id: "p1", name: "Ewa" }], plusOne: true });
     const e2 = validate({ ...initialState(withPlus), attendance: { p1: true } }, withPlus, ["A"]);
     expect(e2["bus.wanted"]).toBe(copy.rsvp.errBus);
+  });
+});
+
+describe("poprawiny (flaga afterParty w zaproszeniu)", () => {
+  const ap = inv({ afterParty: true });
+  it("brak odpowiedzi przy fladze → błąd afterParty.wanted; bez flagi nie pytamy", () => {
+    expect(validate(base(), ap, [])["afterParty.wanted"]).toBe(copy.rsvp.errAfterParty);
+    expect(validate(base(), inv(), [])["afterParty.wanted"]).toBeUndefined();
+  });
+  it("persons > liczby obecnych (+ towarzysząca) → błąd; w granicy ok", () => {
+    expect(validate({ ...base(), afterParty: { wanted: true, persons: 3 } }, ap, [])["afterParty.persons"]).toBeTruthy();
+    const ok = validate({ ...base(), companion: "Ola", afterParty: { wanted: true, persons: 3 } }, ap, []);
+    expect(ok["afterParty.persons"]).toBeUndefined();
+  });
+  it("nikt nie przychodzi → pytanie o poprawiny niewymagane", () => {
+    const s = { attendance: { p1: false, p2: false }, companion: null, bus: null, lodging: null, notes: "" };
+    expect(validate(s, inv({ afterParty: true, bus: false, lodging: false }), [])).toEqual({});
+  });
+  it("normalize: „nie” → zera; bez flagi → null; initialState czyta zapisaną odpowiedź", () => {
+    expect(normalize({ ...base(), afterParty: { wanted: false, persons: 2 } }, ap).afterParty).toEqual({ wanted: false, persons: 0 });
+    expect(normalize({ ...base(), afterParty: { wanted: true, persons: 2 } }, ap).afterParty).toEqual({ wanted: true, persons: 2 });
+    expect(normalize({ ...base(), afterParty: { wanted: true, persons: 2 } }, inv()).afterParty).toBeNull();
+    const resp = { attendance: { p1: true }, companion: null, bus: null, lodging: null, notes: "", afterParty: { wanted: true, persons: 1 } };
+    expect(initialState(inv({ response: resp })).afterParty).toEqual({ wanted: true, persons: 1 });
   });
 });

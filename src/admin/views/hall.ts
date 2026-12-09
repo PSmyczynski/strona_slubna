@@ -156,7 +156,7 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
           : h("p", { class: "adm-muted" }, c.noTables));
       return;
     }
-    const label = h("input", { type: "text", id: "hl-label", class: "adm-input", maxlength: 30, "data-field": "label", autocomplete: "off" });
+    const label = h("input", { type: "text", id: "hl-label", class: "adm-input", maxlength: 20, "data-field": "label", autocomplete: "off" });
     label.value = tb.label;
     label.addEventListener("input", () => { tb.label = label.value; changed(); });
     const seats = h("input", { type: "number", id: "hl-seats", class: "adm-input", min: 1, max: 30, inputmode: "numeric", "data-field": "seats" });

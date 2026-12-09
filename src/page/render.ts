@@ -1,6 +1,7 @@
 /**
  * Strona z informacjami — wygląd „Zaczarowany ogród” (zieleń ogrodu, kość słoniowa, kwiaty w wielu kolorach), rozbity na sekcje.
- * Treść wyłącznie z wedding.json (config) i src/copy.ts; RSVP i galerię montują ich moduły (mountRsvp, mountGallery).
+ * Treść wyłącznie z wedding.json (config) i src/copy.ts; RSVP, galerię i moduły dnia wesela (miejsce, piosenki, Jam)
+ * montują ich moduły (mountRsvp, mountGallery, src/page/day.ts). Licznik i „Dodaj do kalendarza” tylko w etapie `przed`.
  *
  * renderPage() buduje od razu wszystkie sekcje, które mają treść w configu; które z nich gość widzi, ustala potem
  * setVisible() (atrybut hidden) — zaproszenie z API może przyjść później i zmienić autobus / nocleg / galerię.
@@ -17,8 +18,10 @@ import { mountRsvp } from "../rsvp/form";
 import { googleCalendarUrl, icsDataUrl, weddingEvent } from "./calendar";
 import { runCountdown, weddingStart, countdown } from "./countdown";
 import { appleMapsUrl, longDate, mapsUrl, telHref, weekdayDate } from "./format";
+import { mountJam, mountSeat, mountSongs } from "./day";
 import { attachLaceRing, laceFilterDefs } from "./lace";
 import type { SectionId } from "./sections";
+import { addDays, type Stage } from "./stage";
 
 export type RsvpView =
   | { kind: "public" }
@@ -31,6 +34,8 @@ export interface PageOptions {
   config: WeddingConfig;
   /** wejście wydarzeniowe (QR na stołach): krótki pierwszy ekran i od razu galeria */
   event: boolean;
+  /** etap strony (stageFor) — teksty pierwszego ekranu, licznik tylko w `przed` */
+  stage: Stage;
   now: () => Date;
   reducedMotion: boolean;
   /** zatrzymuje to, co na stronie żyje dalej (licznik) — testy */
@@ -46,6 +51,10 @@ export interface Page {
   setRsvp(view: RsvpView): void;
   /** montuje galerię (raz) */
   showGallery(opts: GalleryOptions): void;
+  /** montuje (raz) moduły dnia: w `wesele` miejsce i piosenki, w `poprawiny` Jam w sekcji poprawin */
+  showDay(o: { api: Api; code: string; mode: "personal" | "event"; stage: Stage; defaultFrom: string }): void;
+  /** linia o poprawinach na osi „Jak zmieni się strona” (osobiste zaproszenie z flagą) */
+  setTimelineAfterParty(on: boolean): void;
   /** zasłona w kolorach sceny koperty, gdy czekamy na zaproszenie (strona pod spodem bez fokusu) */
   setWaiting(on: boolean): void;
   /** sekcje pojawiają się przy przewijaniu (po zniknięciu koperty) */
@@ -142,7 +151,8 @@ function calendarLinks(cfg: WeddingConfig, now: Date): HTMLElement {
 }
 
 export function renderPage(root: HTMLElement, opts: PageOptions): Page {
-  const { config: cfg, event, now } = opts;
+  const { config: cfg, event, now, stage } = opts;
+  const heroText = stage === "przed" ? copy.page.hero : copy.page.hero.byStage[stage];
   const html = document.documentElement;
   const sections = new Map<SectionId, HTMLElement>();
   const canReveal = typeof IntersectionObserver === "function";
@@ -160,7 +170,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   );
   const greetScript = h("span", { class: "hero__greet-script" });
   const greetText = h("span", { class: "hero__greet-text" });
-  const caps = h("span", { class: "hero__caps" }, bindOrphans(event ? copy.page.event.caps : copy.page.hero.caps));
+  const caps = h("span", { class: "hero__caps" }, bindOrphans(event ? copy.page.event.caps : heroText.caps));
   const date = h("div", { class: "hero__date" }, envelopeDate(cfg.date));
   // QR na stołach: bez koperty, miejsca i powitania — przycisk „Dodaj zdjęcia” ma się zmieścić na pierwszym ekranie telefonu
   const hero = event
@@ -200,9 +210,20 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
 
   function setGreeting(line: string | null, single: boolean): void {
     greetScript.textContent = bindOrphans(`${line ?? copy.page.hero.greetPublic},`);
-    greetText.textContent = bindOrphans(single ? copy.page.hero.textSingle : copy.page.hero.textPlural);
+    greetText.textContent = bindOrphans(single ? heroText.textSingle : heroText.textPlural);
   }
   setGreeting(null, false);
+
+  /* ---------- Twoje miejsce / wyszukiwarka (moduł: src/page/day.ts) ---------- */
+  const seatSlot = h("div", { class: "day-slot" });
+  const seatSec = h(
+    "section",
+    { class: "pg-sec paper day-sec", "data-section": "seat", id: "miejsce" },
+    photo("paper"),
+    h("div", { class: "pg-in rv" }, seatSlot),   // nagłówek rysuje moduł (jak galeria)
+  );
+  sections.set("seat", seatSec);
+  main.append(seatSec);
 
   /* ---------- Program: Ceremonia | Przyjęcie, pas z odliczaniem ---------- */
   const program = h("div", { class: "program" });
@@ -230,7 +251,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   }
 
   const target = weddingStart(cfg);
-  if (!event && countdown(target, now())) {
+  if (!event && stage === "przed" && countdown(target, now())) {
     const cell = (label: string) => {
       const b = h("b");
       const small = h("small", {}, label);
@@ -287,7 +308,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   }
 
   /* ---------- Plan dnia ---------- */
-  if (!event && cfg.schedule.length > 0) {
+  if (cfg.schedule.length > 0) {
     const sec = h(
       "section",
       { class: "pg-sec paper schedule", "data-section": "schedule", id: "plan-dnia", "aria-labelledby": "plan-dnia-h" },
@@ -309,6 +330,44 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     sections.set("schedule", sec);
     main.append(sec);
   }
+
+  /* ---------- Poprawiny: zielona karta na łące; w etapie `poprawiny` przycisk Jamu (mountJam) ---------- */
+  const jamSlot = h("div", { class: "after-party__jam" });
+  if (cfg.afterParty) {
+    const ap = cfg.afterParty;
+    const place = ap.place ?? cfg.reception;
+    const sec = h(
+      "section",
+      { class: "pg-sec after-party", "data-section": "afterParty", id: "poprawiny", "aria-labelledby": "poprawiny-h" },
+      photo("meadow-lavender"),
+      h(
+        "div",
+        { class: "garden-card rv" },
+        sectionTitle("poprawiny-h", copy.page.afterParty.title, "garden-card__title"),
+        h("p", { class: "caps-s" }, weekdayDate(addDays(cfg.date, 1))),
+        ap.time && h("p", { class: "garden-card__big" }, ap.time),
+        h("p", { class: "garden-card__where" }, bindOrphans(place.name)),
+        h("p", { class: "garden-card__addr" }, bindOrphans(place.address)),
+        parkingLine(place.parking, "garden-card__addr"),
+        mapLink(place.name, place.lat, place.lng),
+        ...(ap.info ? paragraphs(ap.info, "garden-card__text") : []),
+        jamSlot,
+      ),
+    );
+    sections.set("afterParty", sec);
+    main.append(sec);
+  }
+
+  /* ---------- Prośba o piosenkę (moduł: src/page/day.ts) ---------- */
+  const songsSlot = h("div", { class: "day-slot" });
+  const songsSec = h(
+    "section",
+    { class: "pg-sec paper day-sec", "data-section": "songs", id: "piosenki" },
+    photo("paper"),
+    h("div", { class: "pg-in rv" }, songsSlot),
+  );
+  sections.set("songs", songsSec);
+  main.append(songsSec);
 
   /* ---------- Autobus i nocleg (dwie karty obok siebie na komputerze) ---------- */
   const duo = h("div", { class: "duo" }, photo("meadow-lavender"));
@@ -378,6 +437,45 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   }
 
   /* ---------- Galeria (blok z nagłówkiem: src/gallery) ---------- */
+  /* ---------- Jak zmieni się strona (oś w stylu planu dnia; linia poprawin tylko z flagą) ---------- */
+  const dayMonth = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+  const step = (iso: string, label: string) =>
+    h("li", {}, h("span", { class: "timeline__time" }, dayMonth(iso)), h("span", { class: "timeline__label" }, bindOrphans(label)));
+  const tl = copy.page.timeline;
+  const afterPartyStep = step(addDays(cfg.date, 1), tl.afterParty);
+  afterPartyStep.hidden = true;
+  if (!event) {
+    const sec = h(
+      "section",
+      { class: "pg-sec paper schedule", "data-section": "timeline", id: "etapy", "aria-labelledby": "etapy-h" },
+      photo("paper"),
+      h(
+        "div",
+        { class: "pg-in rv" },
+        sectionTitle("etapy-h", tl.title),
+        h("ol", { class: "timeline" }, step(cfg.date, tl.wedding), afterPartyStep, step(addDays(cfg.date, 2), tl.after)),
+      ),
+    );
+    sections.set("timeline", sec);
+    main.append(sec);
+  }
+
+  /* ---------- Podziękowania (etap po; wygląd jak prezenty) ---------- */
+  const thanksSec = h(
+    "section",
+    { class: "pg-sec gifts", "data-section": "thanks", id: "podziekowania", "aria-labelledby": "podziekowania-h" },
+    photo("peonies"),
+    h(
+      "div",
+      { class: "pg-in rv" },
+      sectionTitle("podziekowania-h", copy.page.thanks.title),
+      h("div", { class: "gifts__rule", "aria-hidden": "true" }),
+      ...paragraphs(cfg.thanks?.text ?? copy.page.thanks.text, "gifts__text"),
+    ),
+  );
+  sections.set("thanks", thanksSec);
+  main.append(thanksSec);
+
   const gallerySlot = h("div", { class: "gallery-slot rv" });
   const gallerySec = h(
     "section",
@@ -439,6 +537,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     for (const [id, el] of sections) el.hidden = !on.has(id);
     const vis = (id: SectionId) => on.has(id) && sections.has(id);
     program.classList.toggle("program--pair", vis("ceremony") && vis("reception"));
+    program.hidden = !vis("ceremony") && !vis("reception");   // od dnia wesela bez licznika — pusty program znika
     duo.hidden = !vis("bus") && !vis("lodging");
     duo.classList.toggle("duo--pair", vis("bus") && vis("lodging"));
   }
@@ -482,7 +581,8 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
       case "form":
         try {
           mountRsvp(rsvpSlot, {
-            invitation: view.invitation,
+            // bez poprawin w configu nie pytamy o nie, choćby zaproszenie miało flagę
+            invitation: cfg.afterParty ? view.invitation : { ...view.invitation, afterParty: false },
             api: view.api,
             stops: cfg.bus.stops,
             deadline: cfg.rsvpDeadline,
@@ -514,6 +614,32 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
       console.error("Galeria: nie udało się jej zbudować", err);
       gallerySlot.replaceChildren(h("p", { class: "gallery-slot__msg", role: "status" }, galleryCopy.loadError));
     }
+  }
+
+  let dayMounted = false;
+  function showDay(o: { api: Api; code: string; mode: "personal" | "event"; stage: Stage; defaultFrom: string }): void {
+    if (dayMounted) return;
+    dayMounted = true;
+    const { api, code, mode } = o;
+    // moduły same łapią błędy API; tu siatka na błąd budowy — jak galeria, nie może zatrzymać strony
+    const safe = (slot: HTMLElement, mount: () => void) => {
+      try {
+        mount();
+      } catch (err) {
+        console.error("Moduł dnia: nie udało się go zbudować", err);
+        slot.replaceChildren(h("p", { class: "gallery-slot__msg", role: "status" }, copy.apiDown));
+      }
+    };
+    if (o.stage === "wesele") {
+      safe(seatSlot, () => mountSeat(seatSlot, { api, code, mode }));
+      safe(songsSlot, () => mountSongs(songsSlot, { api, code, defaultFrom: o.defaultFrom }));
+    } else if (o.stage === "poprawiny") {
+      safe(jamSlot, () => mountJam(jamSlot, { api, code }));
+    }
+  }
+
+  function setTimelineAfterParty(on: boolean): void {
+    afterPartyStep.hidden = !on;
   }
 
   /* ---------- zasłona na czas pobierania zaproszenia ---------- */
@@ -571,5 +697,5 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     near.forEach((el) => nio.observe(el));
   }
 
-  return { hero, setGreeting, setVisible, setRsvp, showGallery, setWaiting, startReveal };
+  return { hero, setGreeting, setVisible, setRsvp, showGallery, showDay, setTimelineAfterParty, setWaiting, startReveal };
 }

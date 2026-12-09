@@ -16,10 +16,11 @@ export function initialState(inv: Invitation): RsvpResponse {
       companion: r.companion,
       bus: r.bus ? { ...r.bus } : null,
       lodging: r.lodging ? { ...r.lodging } : null,
+      afterParty: r.afterParty ? { ...r.afterParty } : null,
       notes: r.notes,
     };
   }
-  return { attendance: {}, companion: null, bus: null, lodging: null, notes: "" };
+  return { attendance: {}, companion: null, bus: null, lodging: null, afterParty: null, notes: "" };
 }
 
 export function attendingCount(state: Partial<RsvpResponse>, inv: Invitation): number {
@@ -77,11 +78,16 @@ export function validate(
       if ((l.notes ?? "").length > MAX_NOTES) errors["lodging.notes"] = copy.rsvp.errTooLong;
     }
   }
+  if (inv.afterParty) {
+    const a = state.afterParty;
+    if (!a) errors["afterParty.wanted"] = group ? copy.rsvp.errAfterParty : copy.rsvp.errAfterPartySingle;
+    else if (a.wanted && !isInt(a.persons, 1, max)) errors["afterParty.persons"] = copy.rsvp.errPersons;
+  }
   if ((state.notes ?? "").length > MAX_NOTES) errors.notes = copy.rsvp.errTooLong;
   return errors;
 }
 
-/** Odpowiedź do wysłania: bez gości → brak dodatków; bez +1 / autobusu / noclegu → null. */
+/** Odpowiedź do wysłania: bez gości → brak dodatków; bez +1 / autobusu / noclegu / poprawin → null. */
 export function normalize(state: Partial<RsvpResponse>, inv: Invitation): RsvpResponse {
   const attendance: Record<string, boolean> = {};
   for (const p of inv.people) attendance[p.id] = state.attendance?.[p.id] === true;
@@ -102,7 +108,11 @@ export function normalize(state: Partial<RsvpResponse>, inv: Invitation): RsvpRe
       ? { wanted: true, persons: state.lodging.persons, notes: (state.lodging.notes ?? "").trim() }
       : { wanted: false, persons: 0, notes: "" };
   }
-  return { attendance, companion, bus, lodging, notes: (state.notes ?? "").trim() };
+  let afterParty: RsvpResponse["afterParty"] = null;
+  if (any && inv.afterParty && state.afterParty) {
+    afterParty = state.afterParty.wanted ? { wanted: true, persons: state.afterParty.persons } : { wanted: false, persons: 0 };
+  }
+  return { attendance, companion, bus, lodging, afterParty, notes: (state.notes ?? "").trim() };
 }
 
 /** deadline = "YYYY-MM-DD" włącznie do 23:59 czasu warszawskiego; null = brak terminu. */

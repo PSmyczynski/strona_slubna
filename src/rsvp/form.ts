@@ -85,6 +85,9 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
     if (sent.lodging) {
       lines.push(sent.lodging.wanted ? copy.rsvp.lodgingSummary(sent.lodging.persons) : copy.rsvp.lodgingNo);
     }
+    if (sent.afterParty) {
+      lines.push(sent.afterParty.wanted ? copy.rsvp.afterPartySummary(sent.afterParty.persons) : copy.rsvp.afterPartyNo);
+    }
     const change = h("button", { type: "button", class: "rsvp-change" }, copy.rsvp.change);
     change.addEventListener("click", () => {
       showForm();
@@ -286,6 +289,39 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       );
     }
 
+    // ---- poprawiny (jak nocleg: tak/nie + liczba osób)
+    let afterPartyDetails: HTMLElement | null = null;
+    let afterPartySel: HTMLSelectElement | null = null;
+    if (inv.afterParty) {
+      const [yes, yesIn] = tile("after-party", "yes", copy.rsvp.yesShort, state.afterParty?.wanted === true);
+      const [no, noIn] = tile("after-party", "no", copy.rsvp.noAfterParty, state.afterParty?.wanted === false);
+      const [personsRow, pSel] = select("after-party-persons", copy.rsvp.afterPartyPersons);
+      afterPartySel = pSel;
+      afterPartyDetails = h("div", { class: "sub" }, personsRow, errEl("afterParty.persons", pSel));
+      pSel.addEventListener("change", () => {
+        if (state.afterParty) state.afterParty.persons = Number(pSel.value);
+        changed();
+      });
+      yesIn.addEventListener("change", () => {
+        state.afterParty = { wanted: true, persons: state.afterParty?.persons ?? 0 };
+        changed();
+      });
+      noIn.addEventListener("change", () => {
+        state.afterParty = { wanted: false, persons: 0 };
+        changed();
+      });
+      extras.append(
+        h(
+          "fieldset",
+          { class: "q" },
+          h("legend", { class: "qt" }, plural ? copy.rsvp.afterPartyQuestion : copy.rsvp.afterPartyQuestionSingle),
+          h("div", { class: "tiles small" }, yes, no),
+          errEl("afterParty.wanted", yesIn),
+          afterPartyDetails,
+        ),
+      );
+    }
+
     // ---- uwagi + wysyłka
     const notes = h("textarea", {
       name: "notes",
@@ -332,6 +368,14 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
         if (state.lodging && wanted) {
           if (state.lodging.persons < 1 || state.lodging.persons > max) state.lodging.persons = max;
           fillSelect(personsSel, max, state.lodging.persons);
+        }
+      }
+      if (afterPartyDetails && afterPartySel) {
+        const wanted = state.afterParty?.wanted === true;
+        afterPartyDetails.hidden = !wanted;
+        if (state.afterParty && wanted) {
+          if (state.afterParty.persons < 1 || state.afterParty.persons > max) state.afterParty.persons = max;
+          fillSelect(afterPartySel, max, state.afterParty.persons);
         }
       }
     }
