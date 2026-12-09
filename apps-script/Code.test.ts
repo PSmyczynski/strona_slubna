@@ -14,6 +14,8 @@ function setup(props: Record<string, string> = {}) {
   const resp: Row[] = [["Czas", "Kod", "Zaproszenie", "Obecni", "Nieobecni", "Os", "Bus", "M", "P", "N", "ON", "UN", "U", "Aktualna", "JSON"]];
   /** Odczyty zakładek (getValues) — sprawdza, że galeria nie czyta arkusza zaproszeń bez potrzeby. */
   const reads: Record<string, number> = {};
+  /** setNumberFormat na zakładce: „zakres=format” (Piosenki: C:D jako tekst) */
+  const formats: Record<string, string> = {};
   const mkSheet = (rows: Row[], name = "") => ({
     getLastRow: () => rows.length,
     getDataRange: () => ({ getValues: () => ((reads[name] = (reads[name] ?? 0) + 1), rows) }),
@@ -22,6 +24,7 @@ function setup(props: Record<string, string> = {}) {
       setValues: (v: Row[]) => v.forEach((x, i) => x.forEach((y, j) => (rows[r - 1 + i][c - 1 + j] = y))),
       getValue: () => rows[r - 1]?.[c - 1] ?? "", // tylko A1 planu sali
       setValue: (v: unknown) => void ((rows[r - 1] ??= [])[c - 1] = v),
+      setNumberFormat: (f: string) => void (formats[name] = `${String(r)}=${f}`),
     }),
     appendRow: (x: Row) => void rows.push(x),
   });
@@ -113,7 +116,7 @@ function setup(props: Record<string, string> = {}) {
   sandbox.nowMs_ = () => clock.now;
   const get = (p: Record<string, string>) => JSON.parse(sandbox.doGet({ parameter: p }).s);
   const post = (b: unknown) => JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify(b) } }).s);
-  return { get, post, resp, drive, inv, props, sandbox, cache, clock, driveListings, sheets, reads, dates, folders };
+  return { get, post, resp, drive, inv, props, sandbox, cache, clock, driveListings, sheets, reads, formats, dates, folders };
 }
 
 const answer = (yes = true) => ({
@@ -777,6 +780,7 @@ describe("etapy: dzień wesela, piosenki, DJ", () => {
     expect(rows[1].slice(1, 5)).toEqual(["ABC2345", "'@Ala", "'=HACK()", ""]);
     expect(rows[2].slice(1, 5)).toEqual(["WESELE28", "", "Sweet Caroline", ""]);
     expect(rows[1][5]).not.toBe(rows[2][5]);
+    expect(t.formats["Piosenki"]).toBe("C:D=@"); // „7/11” zostaje tytułem, nie datą
     const n = setup({ EVENT_CODE: "WESELE28" }); // brak WEDDING_DATE
     n.dates.today = "2028-08-18";
     expect(n.post(song("ABC2345"))).toEqual({ ok: false, error: "forbidden" });

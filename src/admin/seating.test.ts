@@ -24,6 +24,8 @@ describe("seatablePeople", () => {
   it("+1 tylko z imieniem w aktualnej odpowiedzi", () => {
     expect(seatablePeople([inv({ plusOne: true })]).some((x) => x.key.endsWith("+1"))).toBe(false);
     expect(seatablePeople([inv({ plusOne: true, response: resp({ p1: true }, "  ") })]).some((x) => x.key.endsWith("+1"))).toBe(false);
+    // flaga +1 zdjęta po odpowiedzi: jak na serwerze, osoby towarzyszącej nie sadzamy
+    expect(seatablePeople([inv({ plusOne: false, response: resp({ p1: true }, "Ola") })]).some((x) => x.key.endsWith("+1"))).toBe(false);
     const p = seatablePeople([inv({ plusOne: true, response: resp({ p1: true }, " Kasia ") })]);
     expect(p[1]).toEqual({ key: "AAAAAAA:+1", name: "Kasia", envelopeName: "Kochani", status: "yes" });
   });

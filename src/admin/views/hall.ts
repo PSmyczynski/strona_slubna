@@ -324,8 +324,14 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
     err.textContent = "";
     drawBar();
     try {
-      doc = structuredClone(await o.save(doc));
-      dirty = false;
+      const sent = JSON.stringify(doc);
+      const saved = await o.save(doc);
+      if (JSON.stringify(doc) === sent) {
+        doc = structuredClone(saved);
+        dirty = false;
+      } else {
+        doc.version = saved.version;   // przesunięcia w trakcie zapisu zostają do następnego „Zapisz plan”
+      }
       o.notify(c.saved);
     } catch (x) {
       err.textContent = adminErrorText(x);

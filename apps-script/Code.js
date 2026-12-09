@@ -257,7 +257,8 @@ function photoFolder_() {
 }
 
 /** Zakładka z nagłówkiem; z create = true tworzy ją (pod blokadą — dwa pierwsze zapisy naraz). */
-function tab_(name, headers, create) {
+/** textCols (np. "C:D"): przy tworzeniu zakładki format tekstowy, żeby arkusz nie zamieniał tekstu gości na daty/liczby. */
+function tab_(name, headers, create, textCols) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName(name);
   if (sheet || !create) return sheet;
@@ -268,6 +269,7 @@ function tab_(name, headers, create) {
     if (!sheet) {
       sheet = ss.insertSheet(name);
       sheet.appendRow(headers);
+      if (textCols) sheet.getRange(textCols).setNumberFormat("@");
     }
     return sheet;
   } finally {
@@ -872,7 +874,7 @@ function handleSong_(code, body) {
   if (!rateOk) return fail_("rate_limited");
   var problem = validateSong(body);
   if (problem) return fail_("server", problem);
-  var sheet = tab_(SHEET_SONGS, SONG_HEADERS, true);
+  var sheet = tab_(SHEET_SONGS, SONG_HEADERS, true, "C:D");
   if (!sheet) return fail_("server", "Zajęte, spróbuj ponownie");
   // appendRow jest atomowe — bez blokady
   sheet.appendRow([new Date(), code, safeCell(String(body.from == null ? "" : body.from).trim()), safeCell(body.song.trim()), "", Utilities.getUuid()]);

@@ -163,7 +163,8 @@ export async function startApp(opts: AppOptions): Promise<void> {
       const inv = r.invitation;
       page.setGreeting(override ?? inv.envelopeName, inv.people.length === 1 && !inv.plusOne);
       showPersonal(inv);
-      page.setRsvp({ kind: "form", invitation: inv, api });
+      // bez afterParty w configu nie ma sekcji ani pytania w RSVP (spec), nawet gdy zaproszenie ma flagę
+      page.setRsvp({ kind: "form", invitation: cfg.afterParty ? inv : { ...inv, afterParty: false }, api });
     } else if (r.kind === "unknown") {
       showPublic({ kind: "unknown" });
     } else if (stage === "przed") {

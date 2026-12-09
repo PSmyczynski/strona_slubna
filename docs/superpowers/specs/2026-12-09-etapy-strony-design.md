@@ -65,6 +65,8 @@ a goście mają wiedzieć z góry, że tak będzie.
 - W dniu wesela strona zależy od czegoś, co para musi ręcznie przełączyć (poza wpisaniem linku do Jamu).
 - Awaria API zatrzymuje stronę: bez odpowiedzi serwera sekcje z configu (miejsca, plan dnia, poprawiny bez Jamu)
   nadal działają, a sekcje z danymi serwera pokazują komunikat „Nie możemy teraz wczytać…”.
+  Wyjątek (świadomy): w dniu poprawin bez odpowiedzi serwera link osobisty nie zna flagi „Poprawiny”, więc pokazuje
+  etap `po` (podziękowania) — nie pokazujemy informacji o poprawinach komuś, kto mógł nie być zaproszony.
 - Dodanie kolumn przesuwa istniejące kolumny w arkuszu (Code.js czyta Odpowiedzi po numerach kolumn).
 
 ## Ograniczenia

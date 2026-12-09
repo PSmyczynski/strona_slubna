@@ -22,7 +22,7 @@ export function seatablePeople(invs: AdminInvitation[]): SeatablePerson[] {
         status: v === true ? "yes" : v === false ? "no" : "pending" });
     });
     const companion = r?.companion?.trim();
-    if (companion) out.push({ key: `${inv.code}:+1`, name: companion, envelopeName: inv.envelopeName, status: anyYes ? "yes" : "no" });
+    if (companion && inv.plusOne) out.push({ key: `${inv.code}:+1`, name: companion, envelopeName: inv.envelopeName, status: anyYes ? "yes" : "no" });
   }
   return out;
 }

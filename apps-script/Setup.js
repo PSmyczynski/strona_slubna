@@ -42,6 +42,7 @@ function createSheets() {
 
   var songs = ensureSheet_(ss, SHEET_SONGS, SONG_HEADERS);
   songs.setColumnWidth(4, 320);
+  songs.getRange("C:D").setNumberFormat("@"); // „7/11” zostaje tytułem, nie datą
 
   var sum = ss.getSheetByName("Podsumowanie") || ss.insertSheet("Podsumowanie");
   buildSummary_(sum);

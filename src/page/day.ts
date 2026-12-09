@@ -147,7 +147,7 @@ export function mountSongs(el: HTMLElement, o: { api: Api; code: string; default
   fromIn.type = "text";
   fromIn.maxLength = 40;
   fromIn.autocomplete = "name";
-  fromIn.value = o.defaultFrom;
+  fromIn.value = o.defaultFrom.slice(0, fromIn.maxLength);
   const songField = h("label", "day__field");
   songField.append(h("span", "day__label", t.songs.songLabel), songIn);
   const fromField = h("label", "day__field");
