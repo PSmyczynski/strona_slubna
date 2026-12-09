@@ -35,6 +35,10 @@ export const copy = {
     stopPlaceholder: "Wybierz przystanek",
     lodgingPersons: "Dla ilu osób nocleg?",
     lodgingNotes: "Uwagi do noclegu",
+    afterPartyQuestion: "Będziecie na poprawinach?",
+    afterPartyQuestionSingle: "Będziesz na poprawinach?",
+    noAfterParty: "Nie",
+    afterPartyPersons: "Dla ilu osób?",
     notes: "Uwagi",
     notesPlaceholder: "Pytania, uwagi, życzenia…",
     send: "WYŚLIJ",
@@ -47,6 +51,8 @@ export const copy = {
     errStop: "Wybierz przystanek",
     errLodging: "Zaznacz, czy potrzebujecie noclegu",
     errLodgingSingle: "Zaznacz, czy potrzebujesz noclegu",
+    errAfterParty: "Zaznacz, czy będziecie na poprawinach",
+    errAfterPartySingle: "Zaznacz, czy będziesz na poprawinach",
     errPersons: "Wybierz liczbę osób",
     errTooLong: "Za długi tekst",
     fixErrors: "Popraw zaznaczone pola",
@@ -62,6 +68,8 @@ export const copy = {
     busNo: "Autobus: nie",
     lodgingSummary: (n: number) => `Nocleg: ${n} ${plural(n, "osoba", "osoby", "osób")}`,
     lodgingNo: "Nocleg: nie",
+    afterPartySummary: (n: number) => `Poprawiny: ${n} ${plural(n, "osoba", "osoby", "osób")}`,
+    afterPartyNo: "Poprawiny: nie",
     closedTitle: "Termin minął",
     closedLead: "Termin potwierdzania obecności już minął. Jeśli chcesz coś zmienić lub dodać, skontaktuj się z nami:",
   },
@@ -87,6 +95,12 @@ export const copy = {
       textPlural: "bardzo chcemy, żebyście byli z nami tego dnia.",
       textSingle: "bardzo chcemy spędzić ten dzień razem z Tobą.",
       cue: "Przewiń",
+      /** pierwszy ekran od dnia wesela (bez koperty); przed ślubem: caps / textPlural / textSingle wyżej */
+      byStage: {
+        wesele: { caps: "Dziś bierzemy ślub", textPlural: "cieszymy się, że jesteście dziś z nami.", textSingle: "cieszymy się, że jesteś dziś z nami." },
+        poprawiny: { caps: "Dzień po ślubie", textPlural: "dziękujemy za wczorajsze wspólne świętowanie.", textSingle: "dziękujemy za wczorajsze wspólne świętowanie." },
+        po: { caps: "Jesteśmy po ślubie", textPlural: "dziękujemy za wspólne świętowanie.", textSingle: "dziękujemy za wspólne świętowanie." },
+      },
     },
     event: {
       caps: "Dziękujemy, że jesteście z nami",
@@ -123,6 +137,21 @@ export const copy = {
     rsvpLoading: "Wczytujemy zaproszenie…",
     retry: "Spróbuj ponownie",
     gifts: { title: "Prezenty" },
+    seat: { title: "Twoje miejsce", titleEvent: "Znajdź swoje miejsce" },
+    songs: { title: "Zamów piosenkę" },
+    afterParty: { title: "Poprawiny" },
+    /** oś „Jak zmieni się strona” (etap przed); daty z config.date */
+    timeline: {
+      title: "Jak zmieni się strona",
+      wedding: "Wasz stół i plan sali, prośby o piosenki, zdjęcia",
+      afterParty: "Poprawiny: muzyka ze Spotify",
+      after: "Po weselu: podziękowania i galeria",
+    },
+    /** etap po; tekst z wedding.json (thanks.text) ma pierwszeństwo */
+    thanks: {
+      title: "Dziękujemy",
+      text: "Dziękujemy, że byliście z nami w tym wyjątkowym dniu. Zajrzyjcie do galerii — są w niej zdjęcia od Was wszystkich.",
+    },
     contact: {
       title: "Masz pytanie?",
       lead: "Zadzwoń albo napisz do nas — chętnie pomożemy z dojazdem i noclegiem.",

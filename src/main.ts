@@ -8,7 +8,8 @@ import { startApp } from "./app";
 // Wejścia: `/` (ogólne), `/?z=<KOD>` (zaproszenie osobiste), `/?g=<KOD>` (QR na stołach) — patrz src/app.ts.
 // Bez apiUrl w wedding.json atrapa API działa tylko w trybie deweloperskim (?z=K7M2PQX, ?z=ABCD234); w produkcji strona zachowuje się jak „API nie odpowiada”.
 // Tylko w trybie deweloperskim: ?motion=full|reduce, ?freeze=<ms>, ?greeting=<tekst powitania>,
-// ?sample=1 — przykładowe treści wszystkich sekcji (src/dev/wedding.sample.json; nie trafia do wersji produkcyjnej).
+// ?sample=1 — przykładowe treści wszystkich sekcji (src/dev/wedding.sample.json; nie trafia do wersji produkcyjnej),
+// ?dzien=RRRR-MM-DD — podgląd etapu strony: „teraz” to południe tego dnia w Warszawie (zegar idzie dalej).
 
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 
@@ -24,6 +25,14 @@ async function devConfig(): Promise<WeddingConfig> {
   return loadConfig(sample);
 }
 
+function devNow(): (() => Date) | undefined {
+  const day = new URLSearchParams(search).get("dzien");
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  // 12:00 czasu letniego (zimą 11:00) — w obu przypadkach ten sam dzień w Warszawie
+  const shift = Date.parse(`${day}T12:00:00+02:00`) - Date.now();
+  return Number.isNaN(shift) ? undefined : () => new Date(Date.now() + shift);
+}
+
 async function main(): Promise<void> {
   const cfg = import.meta.env.DEV ? await devConfig() : config;
   await startApp({
@@ -32,6 +41,7 @@ async function main(): Promise<void> {
     config: cfg,
     api: createApi(cfg.apiUrl),
     motion,
+    now: import.meta.env.DEV ? devNow() : undefined,
     greetingOverride: import.meta.env.DEV ? new URLSearchParams(search).get("greeting") : null,
   });
 }

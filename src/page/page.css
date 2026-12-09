@@ -244,6 +244,16 @@
 /* ===================== Galeria (papier; blok z nagłówkiem: src/gallery) ===================== */
 .gallery-sec { padding: 64px 14px 72px; }
 
+/* ===================== Dzień wesela: miejsce i piosenki (papier; treść: src/page/day.ts) ===================== */
+.day-sec { padding: 64px 14px 72px; text-align: center; }
+.day-slot { margin-top: 26px; }
+
+/* ===================== Poprawiny (lawendowa łąka, zielona karta jak autobus i nocleg) ===================== */
+.after-party { padding: 72px 22px; }
+.after-party::after { background: rgba(245, 240, 230,.18); }
+.after-party__jam:empty { display: none; }
+.after-party__jam { margin-top: 26px; }
+
 /* ===================== Kontakt: karta w koronkowej ramce na zielonym lnie ===================== */
 .contact { padding: 64px 18px 72px; background: var(--color-green-paper-deep); }
 .contact__tex { mix-blend-mode: soft-light; }
@@ -316,9 +326,9 @@ html.page-wait { overflow: hidden; }
 /* ===================== Tablet (≥ 600 px): jedna kolumna, karty o stałej szerokości ===================== */
 @media (min-width: 600px) {
   .garden-card, .rsvp-slot, .lace-frame, .reception__in { max-width: 560px; margin-left: auto; margin-right: auto; }
-  .ceremony, .reception, .duo { padding: 96px 32px; }
+  .ceremony, .reception, .duo, .after-party { padding: 96px 32px; }
   .pg-title { font-size: 58px; }
-  .gallery-sec { padding: 80px 28px 88px; }
+  .gallery-sec, .day-sec { padding: 80px 28px 88px; }
 }
 
 /* ===================== Komputer (≥ 960 px): pełna szerokość, treść ≤ 1200 px ===================== */
@@ -364,7 +374,9 @@ html.page-wait { overflow: hidden; }
   .gifts::after { background: radial-gradient(52% 70% at 50% 50%, rgba(245, 240, 230,.95), rgba(245, 240, 230,.8) 62%, rgba(245, 240, 230,.35)); }
   .gifts__text { font-size: 21px; max-width: 38ch; }
 
-  .gallery-sec { padding: 110px 40px 120px; }
+  .gallery-sec, .day-sec { padding: 110px 40px 120px; }
+  .after-party { padding: 110px clamp(32px, 5vw, 80px); }
+  .after-party .garden-card { max-width: 560px; padding: 56px 40px 52px; }
 
   .contact { padding: 110px 40px 120px; }
   .lace-frame { max-width: 580px; }

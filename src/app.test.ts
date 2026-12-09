@@ -176,7 +176,7 @@ describe("startApp", () => {
     expect(stage).toContain(copy.envelope.publicGreeting.caps);
     root.querySelector<HTMLButtonElement>('.env-stage button[aria-label="Otwórz zaproszenie"]')!.click();
     await done;
-    expect(visible(root)).toEqual(["welcome", "ceremony", "reception", "schedule", "bus", "lodging", "rsvp", "gifts", "contact"]);
+    expect(visible(root)).toEqual(["welcome", "ceremony", "reception", "schedule", "bus", "lodging", "rsvp", "gifts", "timeline", "contact"]);
     expect(text(root.querySelector("[data-section=rsvp]"))).toContain(copy.apiDown);
     expect(root.querySelector("form")).toBeNull();
     expect(text(root.querySelector("[data-section=ceremony]"))).toContain("Kościół pw. św. Anny");
@@ -336,7 +336,7 @@ describe("pas z odliczaniem", () => {
   it("znika, gdy ślub się zacznie, a licznik staje", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(weddingStart(config).getTime() - 1500);
-    renderPage(root, { config, event: false, now: () => new Date(), reducedMotion: true, signal: teardown.signal });
+    renderPage(root, { config, event: false, stage: "przed", now: () => new Date(), reducedMotion: true, signal: teardown.signal });
     const band = root.querySelector<HTMLElement>("[data-part=countdown]")!;
     const seconds = () => band.querySelectorAll(".count__u b")[3].textContent;
     expect(band.hidden).toBe(false);
@@ -350,7 +350,7 @@ describe("pas z odliczaniem", () => {
   });
 
   it("ma „Dodaj do kalendarza”: Kalendarz Google i plik .ics (bez kodu zaproszenia w opisie)", () => {
-    renderPage(root, { config, event: false, now: () => new Date("2027-01-01T12:00:00Z"), reducedMotion: true, signal: teardown.signal });
+    renderPage(root, { config, event: false, stage: "przed", now: () => new Date("2027-01-01T12:00:00Z"), reducedMotion: true, signal: teardown.signal });
     const band = root.querySelector<HTMLElement>("[data-part=countdown]")!;
     expect(band.textContent).toContain(copy.page.calendar.title);
     const google = band.querySelector<HTMLAnchorElement>('a[href^="https://calendar.google.com/"]')!;
@@ -361,5 +361,94 @@ describe("pas z odliczaniem", () => {
     expect(ics.getAttribute("href")!.startsWith("data:text/calendar;charset=utf-8,")).toBe(true);
     expect(ics.textContent).toBe(copy.page.calendar.ics);
     expect(decodeURIComponent(ics.getAttribute("href")!)).not.toContain("?z=");
+  });
+});
+
+describe("etapy strony", () => {
+  const ap = { ...config, afterParty: { time: "13:00", place: null, info: "Obiad i ognisko" }, thanks: { text: null } };
+  const at = (iso: string) => () => new Date(iso);
+  const wesele = at("2028-08-18T10:00:00Z");
+  const down = () => Promise.reject(new ApiError("network"));
+  /** linia poprawin na osi „Jak zmieni się strona” widoczna */
+  const apLine = () =>
+    [...root.querySelectorAll("[data-section=timeline] li")].some((li) => !li.hasAttribute("hidden") && text(li).includes(copy.page.timeline.afterParty));
+
+  it("przed: osobiste z flagą → sekcja poprawin i linia poprawin na osi; ogólne → oś bez tej linii", async () => {
+    const api = fakeApi(async () => ({ ...anna, afterParty: true }));
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config: ap, api, now });
+    (await seal(root)).click();
+    await done;
+    expect(visible(root)).toContain("afterParty");
+    expect(text(root.querySelector("[data-section=afterParty]"))).toContain("Obiad i ognisko");
+    expect(apLine()).toBe(true);
+    expect(root.querySelector("[data-section=rsvp] input[name=after-party]")).not.toBeNull();
+
+    root.replaceChildren();
+    const pub = startApp({ signal: teardown.signal, root, search: "", config: ap, api, now });
+    (await seal(root)).click();
+    await pub;
+    expect(visible(root)).toContain("timeline");
+    expect(visible(root)).not.toContain("afterParty");
+    expect(apLine()).toBe(false);
+  });
+
+  it("wesele, osobiste: bez koperty i licznika; miejsce, program, piosenki; getDay odrzuca → komunikat z ponowieniem", async () => {
+    const api = fakeApi(async () => anna);
+    api.getDay = vi.fn(down);
+    await startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config: ap, api, now: wesele });
+    expect(root.querySelector(".env-stage")).toBeNull();
+    expect(root.querySelector("[data-part=countdown]")).toBeNull();
+    expect(visible(root)).toEqual(["welcome", "seat", "ceremony", "reception", "schedule", "songs", "gallery", "contact"]);
+    const seat = root.querySelector("[data-section=seat]")!;
+    await waitFor(() => text(seat).includes("Nie możemy teraz wczytać"));
+    expect([...seat.querySelectorAll("button")].some((b) => b.textContent === copy.page.retry)).toBe(true);
+    expect(text(root.querySelector("[data-section=ceremony]"))).toContain("Kościół pw. św. Anny");
+    expect(text(root.querySelector("[data-section=welcome]"))).toContain(copy.page.hero.byStage.wesele.caps);
+  });
+
+  it("wesele, API nie odpowiada wcale: link osobisty → sekcje z configu i sekcja miejsca z komunikatem", async () => {
+    const api = fakeApi(down);
+    api.getDay = vi.fn(down);
+    await startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config: ap, api, now: wesele });
+    expect(visible(root)).toContain("seat");
+    expect(visible(root)).toContain("schedule");
+    await waitFor(() => text(root.querySelector("[data-section=seat]")).includes("Nie możemy teraz wczytać"));
+  });
+
+  it("wesele, QR ze stołu: miejsce, plan dnia, piosenki, galeria", async () => {
+    const api = fakeApi(async () => anna);
+    await startApp({ signal: teardown.signal, root, search: "?g=WESELE28", config: ap, api, now: wesele });
+    expect(visible(root)).toEqual(["welcome", "seat", "schedule", "songs", "gallery"]);
+    expect(api.getDay).toHaveBeenCalledWith("WESELE28");
+    expect(text(root.querySelector("[data-section=seat] h2"))).toBe(copy.page.seat.titleEvent);
+  });
+
+  it("wesele, strona ogólna: bez koperty, bez RSVP i miejsc", async () => {
+    const api = fakeApi(async () => anna);
+    await startApp({ signal: teardown.signal, root, search: "", config: ap, api, now: wesele });
+    expect(root.querySelector(".env-stage")).toBeNull();
+    expect(visible(root)).toEqual(["welcome", "ceremony", "reception", "schedule", "contact"]);
+    expect(api.getDay).not.toHaveBeenCalled();
+  });
+
+  it("poprawiny: QR → poprawiny z Jamem i galeria; osobiste bez flagi → jak po (bez pytania o dzień)", async () => {
+    const api = fakeApi(async () => anna);
+    await startApp({ signal: teardown.signal, root, search: "?g=WESELE28", config: ap, api, now: at("2028-08-19T10:00:00Z") });
+    expect(visible(root)).toEqual(["welcome", "afterParty", "gallery"]);
+    expect(root.querySelector(".after-party__jam")!.childNodes.length).toBeGreaterThan(0);
+
+    root.replaceChildren();
+    const api2 = fakeApi(async () => anna);
+    await startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config: ap, api: api2, now: at("2028-08-19T10:00:00Z") });
+    expect(visible(root)).toEqual(["welcome", "thanks", "gallery"]);
+    expect(api2.getDay).not.toHaveBeenCalled();
+  });
+
+  it("po, strona ogólna: same podziękowania (domyślny tekst z copy)", async () => {
+    const api = fakeApi(async () => anna);
+    await startApp({ signal: teardown.signal, root, search: "", config: ap, api, now: at("2028-08-25T10:00:00Z") });
+    expect(root.querySelector(".env-stage")).toBeNull();
+    expect(visible(root)).toEqual(["welcome", "thanks"]);
+    expect(text(root.querySelector("[data-section=thanks]"))).toContain(copy.page.thanks.text.slice(0, 30));
   });
 });

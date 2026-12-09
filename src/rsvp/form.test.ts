@@ -242,3 +242,30 @@ describe("mountRsvp — teksty dla pary, jednej osoby i osoby towarzyszącej", (
     expect(el.textContent).toContain(copy.rsvp.thanksLeadSingle);
   });
 });
+
+describe("mountRsvp — poprawiny", () => {
+  it("bez flagi nie pytamy; z flagą pytanie, liczba osób, podsumowanie po wysłaniu", async () => {
+    mount(apiWith(vi.fn()));
+    expect(el.querySelector('input[name="after-party"]')).toBeNull();
+
+    const submit = vi.fn(async (_c: string, _r: RsvpResponse) => ({ ok: true as const, submittedAt: "x" }));
+    mount(apiWith(submit), inv({ afterParty: true, bus: false, lodging: false }));
+    pick("att-p1", "yes");
+    pick("att-p2", "yes");
+    expect(el.textContent).toContain(copy.rsvp.afterPartyQuestion);
+    submitBtn().click();
+    await flush();
+    expect(submit).not.toHaveBeenCalled();
+    expect(el.textContent).toContain(copy.rsvp.errAfterParty);
+
+    pick("after-party", "yes");
+    const persons = el.querySelector<HTMLSelectElement>('select[name="after-party-persons"]')!;
+    expect(persons.options).toHaveLength(2);
+    persons.value = "1";
+    persons.dispatchEvent(new Event("change", { bubbles: true }));
+    submitBtn().click();
+    await flush();
+    expect(submit.mock.calls[0][1].afterParty).toEqual({ wanted: true, persons: 1 });
+    expect(el.textContent).toContain("Poprawiny: 1 osoba");
+  });
+});
