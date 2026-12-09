@@ -7,10 +7,11 @@
     "name": "Kościół pw. św. Jadwigi Śląskiej",
     "address": "ul. Przykładowa 1, Kąty Wrocławskie",
     "time": "15:00",
+    "parking": "Przy kościele, od ul. Przykładowej",
     "lat": 51.0306,
     "lng": 16.7672
   },
-  "reception": { "name": "Sarah", "address": "Kuklice", "time": "17:00", "lat": 50.9558957, "lng": 16.9459974 },
+  "reception": { "name": "Sarah", "address": "Kuklice", "time": "17:00", "parking": "Bezpłatny parking przy sali", "lat": 50.9558957, "lng": 16.9459974 },
   "schedule": [
     { "time": "15:00", "label": "Ślub w kościele" },
     { "time": "16:15", "label": "Przejazd na salę" },

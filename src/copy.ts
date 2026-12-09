@@ -93,6 +93,8 @@ export const copy = {
     },
     maps: "Jak dojechać",
     mapsLabel: (place: string) => `Jak dojechać: ${place} (Mapy Google, nowa karta)`,
+    mapsAppleLabel: (place: string) => `Jak dojechać: ${place} (Mapy Apple, nowa karta)`,
+    parking: "Parking",
     ceremony: { title: "Ceremonia" },
     reception: { title: "Przyjęcie", from: (time: string) => `od ${time}` },
     calendar: {

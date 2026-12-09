@@ -2,6 +2,8 @@ export interface Place {
   name: string;
   address: string;
   time: string | null;
+  /** np. „Bezpłatny parking przy sali”; loader zawsze ustawia (null = brak) */
+  parking?: string | null;
   lat: number;
   lng: number;
 }

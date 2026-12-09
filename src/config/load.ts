@@ -67,6 +67,7 @@ function place(v: unknown, path: string): Place {
     name: str(o.name, `${path}.name`),
     address: str(o.address, `${path}.address`),
     time: strOrNull(o.time, `${path}.time`),
+    parking: strOrNull(o.parking, `${path}.parking`),
     lat: num(o.lat, `${path}.lat`),
     lng: num(o.lng, `${path}.lng`),
   };

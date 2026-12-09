@@ -140,6 +140,7 @@
 }
 .page .btn-line { color: var(--color-ivory); }
 .btn-line:hover { background: rgba(245, 240, 230,.1); }
+.parking { margin-top: 6px; font-style: italic; }
 
 /* zielona karta na zdjęciu (len pod zielenią — ten sam plik co koperta, już w pamięci podręcznej) */
 .garden-card {

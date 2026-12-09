@@ -7,7 +7,7 @@
  *   „wczytuje” i uzupełnia się po odpowiedzi; brak zaproszenia → komunikat „Nie znaleźliśmy zaproszenia…”;
  *   API nie odpowiada → informacje z configu, koperta ogólna i komunikat „Nie możemy teraz wczytać zaproszenia…”;
  * - `/?g=KOD` — QR na stołach: bez koperty, tylko powitanie i galeria.
- * Wejścia z kodem (`?z=`, `?g=`) dostają `<meta name="robots" content="noindex">`; strona ogólna jest indeksowana.
+ * Cała strona ma `noindex, nofollow` w index.html (data i adresy tylko dla zaproszonych); wejścia z kodem dodatkowo przez markNoindex.
  */
 import type { Api, Invitation } from "./api/types";
 import type { WeddingConfig } from "./config/types";

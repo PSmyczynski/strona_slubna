@@ -24,6 +24,11 @@ export function mapsUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 }
 
+/** Link do Map Apple (otwiera aplikację na iPhonie/Macu). */
+export function appleMapsUrl(name: string, lat: number, lng: number): string {
+  return `https://maps.apple.com/?ll=${lat},${lng}&q=${encodeURIComponent(name)}`;
+}
+
 /** "+48 600 000 000" → "tel:+48600000000" */
 export function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;

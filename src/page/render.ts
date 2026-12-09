@@ -16,7 +16,7 @@ import { mountGallery, type GalleryOptions } from "../gallery/gallery";
 import { mountRsvp } from "../rsvp/form";
 import { googleCalendarUrl, icsDataUrl, weddingEvent } from "./calendar";
 import { runCountdown, weddingStart, countdown } from "./countdown";
-import { longDate, mapsUrl, telHref, weekdayDate } from "./format";
+import { appleMapsUrl, longDate, mapsUrl, telHref, weekdayDate } from "./format";
 import { attachLaceRing, laceFilterDefs } from "./lace";
 import type { SectionId } from "./sections";
 
@@ -91,13 +91,26 @@ function photo(name: string, desktopSizes = "100vw", cls = "pg-bg"): HTMLPicture
   return h("picture", { class: "pg-pic" }, source, img);
 }
 
+/** Urządzenia Apple (iPadOS przedstawia się jako „Macintosh”) dostają Mapy Apple, reszta Mapy Google. */
+const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+
 function mapLink(place: string, lat: number, lng: number): HTMLAnchorElement {
+  const t = copy.page;
   return h(
     "a",
-    { class: "btn-line", href: mapsUrl(lat, lng), target: "_blank", rel: "noopener", "aria-label": copy.page.mapsLabel(place) },
-    copy.page.maps,
+    {
+      class: "btn-line",
+      href: isApple ? appleMapsUrl(place, lat, lng) : mapsUrl(lat, lng),
+      target: "_blank",
+      rel: "noopener",
+      "aria-label": isApple ? t.mapsAppleLabel(place) : t.mapsLabel(place),
+    },
+    t.maps,
   );
 }
+
+const parkingLine = (parking: string | null | undefined, cls: string) =>
+  parking ? h("p", { class: `${cls} parking` }, bindOrphans(`${copy.page.parking}: ${parking}`)) : null;
 
 /** Tekst z configu: akapity rozdzielone pustą linią, pojedyncze nowe linie zostają (white-space: pre-line). */
 function paragraphs(text: string, cls: string): HTMLElement[] {
@@ -208,6 +221,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
         c.time && h("p", { class: "garden-card__big" }, c.time),
         h("p", { class: "garden-card__where" }, bindOrphans(c.name)),
         h("p", { class: "garden-card__addr" }, bindOrphans(c.address)),
+        parkingLine(c.parking, "garden-card__addr"),
         mapLink(c.name, c.lat, c.lng),
       ),
     );
@@ -263,6 +277,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
         r.time && h("p", { class: "caps-s" }, copy.page.reception.from(r.time)),
         h("p", { class: "reception__venue" }, r.name),
         h("p", { class: "reception__addr" }, `${r.address}, ${copy.page.hero.region}`),
+        parkingLine(r.parking, "reception__addr"),
         mapLink(r.name, r.lat, r.lng),
       ),
     );
