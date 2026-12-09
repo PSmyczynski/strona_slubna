@@ -107,8 +107,8 @@
 }
 .day__btn:hover { background: rgba(245, 240, 230, 0.1); }
 .day__btn:disabled { opacity: 0.6; cursor: progress; }
-.day__btn--jam { color: var(--color-green-deep); background: var(--color-ivory); border-color: var(--color-ivory); letter-spacing: 0.14em; }
-.day__btn--jam:hover { background: var(--color-cream); }
+.day__btn.day__btn--jam { color: var(--color-green-deep); background: var(--color-ivory); border-color: var(--color-ivory); letter-spacing: 0.14em; }
+.day__btn.day__btn--jam:hover { background: var(--color-cream); }
 .day__status { min-height: 1.5em; font-style: italic; }
 .day__status[data-ok="false"] { color: #f3c7cc; }
 .day :focus-visible, .day-jam :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
