@@ -68,3 +68,16 @@ describe("raport: bez deklaracji", () => {
     expect(root.textContent).toContain("Bez deklaracji (dopisani po odpowiedzi): 2 osoby, 1 zaproszenie");
   });
 });
+
+describe("raport: poprawiny", () => {
+  it("liczba osób i lista zaproszeń na poprawiny — tylko gdy któreś zaproszenie ma flagę", () => {
+    const P = { ...mk("PPPPPPP", "Pola", ["Pola"], { attendance: { p1: true }, companion: null, bus: null, lodging: null, notes: "",
+      afterParty: { wanted: true, persons: 2 } }), afterParty: true };
+    const root = document.createElement("div");
+    renderReport(root, [P, C], NOW);
+    expect(text(root)).toContain("Poprawiny");
+    expect(text(root)).toContain("Pola — 2 osoby");
+    renderReport(root, [A, C], NOW);
+    expect(text(root)).not.toContain("Poprawiny");
+  });
+});

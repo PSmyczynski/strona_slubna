@@ -12,7 +12,7 @@ describe("toCsv", () => {
     const c = toCsv([inv({})]);
     expect(c.startsWith("﻿")).toBe(true);
     expect(c.slice(1).split("\r\n")[0]).toBe(
-      "Kod;Na kopercie;Osoby;Status;Będą;Nie będą;Osoba towarzysząca;Autobus;Miejsca;Przystanek;Nocleg;Osoby nocleg;Uwagi nocleg;Uwagi;Data odpowiedzi;Link");
+      "Kod;Na kopercie;Osoby;Status;Będą;Nie będą;Osoba towarzysząca;Autobus;Miejsca;Przystanek;Nocleg;Osoby nocleg;Uwagi nocleg;Poprawiny;Osoby poprawiny;Uwagi;Data odpowiedzi;Link");
     expect(c.slice(1).split("\r\n")).toHaveLength(2);
   });
   it("cudzysłowy i średniki w nazwie", () => {
@@ -28,11 +28,11 @@ describe("toCsv", () => {
   it("będą / nie będą / autobus / nocleg / link", () => {
     const row = toCsv([inv({ plusOne: true, response: {
       attendance: { p1: true, p2: false }, companion: "Kasia", bus: { wanted: true, seats: 3, stop: "Oleśnica" },
-      lodging: { wanted: true, persons: 2, notes: "dostawka" }, notes: "", submittedAt: "2027-03-14T18:20:00Z" } })], { base: "https://x.pl" }).split("\r\n")[1];
+      lodging: { wanted: true, persons: 2, notes: "dostawka" }, afterParty: { wanted: true, persons: 3 }, notes: "", submittedAt: "2027-03-14T18:20:00Z" } })], { base: "https://x.pl" }).split("\r\n")[1];
     const f = row.split(";");
     expect(f.slice(0, 12)).toEqual(["K7M2PQX", "Kochani", "2", "Będą", "Anna", "Łukasz", "Kasia", "Tak", "3", "Oleśnica", "Tak", "2"]);
-    expect(f[12]).toBe("dostawka");
-    expect(f[15]).toBe("https://x.pl/?z=K7M2PQX");
+    expect(f.slice(12, 15)).toEqual(["dostawka", "Tak", "3"]);
+    expect(f[17]).toBe("https://x.pl/?z=K7M2PQX");
   });
   it("neutralizuje formuły arkusza", () => {
     expect(toCsv([inv({ envelopeName: "=HYPERLINK(1)" })])).toContain(";'=HYPERLINK(1);");

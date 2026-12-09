@@ -14,18 +14,22 @@ import { renderHistory, renderResponses } from "./views/responses";
 import { closeAllModals, confirmModal, openModal } from "./modal";
 import { renderQrPanel } from "./views/qr";
 import { renderReport } from "./views/report";
+import { createHallView } from "./views/hall";
+import { renderSettings } from "./views/settings";
 import { downloadBlob } from "./download";
 import { eventLink, inviteLink } from "./links";
 import { isValidEventCode } from "../entry/mode";
 import { slug } from "./slug";
 import "./report.css";
 
-type View = "podsumowanie" | "goscie" | "odpowiedzi" | "raport";
+type View = "podsumowanie" | "goscie" | "odpowiedzi" | "raport" | "plan" | "ustawienia";
 const VIEWS: { id: View; label: string }[] = [
   { id: "podsumowanie", label: t.nav.summary },
   { id: "goscie", label: t.nav.guests },
   { id: "odpowiedzi", label: t.nav.responses },
   { id: "raport", label: t.nav.report },
+  { id: "plan", label: t.nav.plan },
+  { id: "ustawienia", label: t.nav.settings },
 ];
 const currentView = (): View => {
   const v = location.hash.replace(/^#/, "");
@@ -47,6 +51,9 @@ export function mountAdmin(root: HTMLElement, opts: { api: AdminApi; now?: () =>
   let zipBusy = false;
   const guestsState: GuestsState = { query: "", filter: "all" };
   let onHash: (() => void) | null = null;
+  // widoki z własnym stanem (niezapisany plan, wpisany link) — żyją do wylogowania, nie giną przy odświeżeniu listy
+  let hallView: ReturnType<typeof createHallView> | null = null;
+  let settingsView: HTMLElement | null = null;
 
   const setHashListener = (fn: (() => void) | null) => {
     if (onHash) window.removeEventListener("hashchange", onHash);
@@ -60,6 +67,8 @@ export function mountAdmin(root: HTMLElement, opts: { api: AdminApi; now?: () =>
     setHashListener(null);
     token = null;
     data = null;
+    hallView = null;
+    settingsView = null;
     deleting.clear();
     root.replaceChildren(renderLogin({
       notice,
@@ -157,6 +166,27 @@ export function mountAdmin(root: HTMLElement, opts: { api: AdminApi; now?: () =>
       const at = new Date(data.generatedAt);
       renderReport(host, inv, Number.isNaN(at.getTime()) ? new Date(now()) : at, { base: currentSite().base, local: currentSite().local, notify: toast });
       main.replaceChildren(host);
+    }
+    else if (view === "plan") {
+      hallView ??= createHallView({
+        load: () => guard((tok) => api.hallGet(tok)),
+        save: (doc) => guard((tok) => api.hallSave(tok, doc)),
+        uploadImage: (base64) => guard((tok) => api.hallImage(tok, base64)),
+        notify: toast,
+      });
+      hallView.update(inv);
+      main.replaceChildren(hallView.el);
+    }
+    else if (view === "ustawienia") {
+      settingsView ??= renderSettings({
+        load: () => guard((tok) => api.settingsGet(tok)),
+        save: (s) => guard((tok) => api.settingsSave(tok, s)),
+        base: currentSite().base,
+        onCopy: (url) => void copyLink(url),
+        onQr: (url) => void showQr(t.settings.qrTitle, url, "QR-DJ"),
+        notify: toast,
+      });
+      main.replaceChildren(settingsView);
     }
     else main.replaceChildren(renderGuests(inv, guestsState, {
       onAdd: () => openForm(null),

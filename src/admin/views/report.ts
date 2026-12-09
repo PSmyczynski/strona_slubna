@@ -39,6 +39,7 @@ export function renderReport(root: HTMLElement, invs: AdminInvitation[], generat
   const attending = invs.filter((i) => personsWith(i, true).length > 0);
   const declined = invs.filter((i) => personsWith(i, false).length > 0);
   const pending = invs.filter((i) => !i.response);
+  const after = invs.some((i) => i.afterParty) || s.afterParty.total > 0;
 
   root.replaceChildren(h("div", { class: "adm-report" },
     h("div", { class: "adm-report__head" },
@@ -63,7 +64,8 @@ export function renderReport(root: HTMLElement, invs: AdminInvitation[], generat
       num(t.summary.tiles.pending, s.pendingPersons),
       s.undeclaredPersons > 0 ? num(t.summary.tiles.undeclared, s.undeclaredPersons) : null,
       num(t.summary.tiles.bus, s.bus.total),
-      num(t.summary.tiles.lodging, s.lodging.total)),
+      num(t.summary.tiles.lodging, s.lodging.total),
+      after ? num(t.summary.tiles.afterParty, s.afterParty.total) : null),
     sec(c.attendingHeading, attending.map((i) => row(h("strong", {}, i.envelopeName), ": ", personsWith(i, true).join(", "),
       i.response?.companion?.trim() ? ` (${c.companionOf(i.response.companion.trim())})` : ""))),
     sec(c.declinedHeading, declined.map((i) => row(h("strong", {}, i.envelopeName), ": ", personsWith(i, false).join(", ")))),
@@ -77,5 +79,7 @@ export function renderReport(root: HTMLElement, invs: AdminInvitation[], generat
       s.bus.byStop.length ? c.total(nSeats(s.bus.total)) : undefined),
     sec(c.lodgingHeading, s.lodging.list.map((l) => row(h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`), l.notes ? ` · ${l.notes}` : "")),
       s.lodging.list.length ? c.total(nPersons(s.lodging.total)) : undefined),
+    after ? sec(c.afterPartyHeading, s.afterParty.list.map((l) => row(h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`))),
+      s.afterParty.list.length ? c.total(nPersons(s.afterParty.total)) : undefined) : null,
     sec(c.remarksHeading, s.remarks.map((r) => row(h("strong", {}, r.envelopeName), ": ", r.text)))));
 }

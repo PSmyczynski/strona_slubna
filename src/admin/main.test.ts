@@ -182,3 +182,26 @@ describe("mountAdminUnavailable", () => {
     expect(root.querySelector("[role=alert]")).not.toBeNull();
   });
 });
+
+describe("plan sali i ustawienia", () => {
+  const hallDoc = { version: 1, assignments: {}, hall: { imageId: null, aspect: 1.5,
+    tables: [{ id: "t1", label: "1", shape: "round" as const, x: 0.5, y: 0.5, size: 0.14, rotated: false, seats: 8 }] } };
+  it("#plan: wczytuje plan; niezapisana zmiana przeżywa przełączenie zakładek i odświeżenie listy", async () => {
+    const api = { list: vi.fn().mockResolvedValue(data(mkInv("AAAAAAA", "Anna"))), hallGet: vi.fn().mockResolvedValue(hallDoc) };
+    const root = await boot(api, "#plan");
+    expect(root.querySelector('[aria-current="page"]')!.textContent).toBe("Plan sali");
+    expect(root.textContent).toContain("Bez miejsca: 1");
+    btn(root, "+ Stół okrągły").click();
+    location.hash = "#goscie";
+    await flush();
+    location.hash = "#plan";
+    await flush();
+    expect(api.hallGet).toHaveBeenCalledTimes(1);
+    expect(root.querySelectorAll("svg [data-table]")).toHaveLength(2);
+  });
+  it("#ustawienia: link DJ-a z kluczem", async () => {
+    const api = { list: vi.fn().mockResolvedValue(data()), settingsGet: vi.fn().mockResolvedValue({ jamUrl: null, djKey: "DJKEY2345678", weddingDateSet: true }) };
+    const root = await boot(api, "#ustawienia");
+    expect(root.textContent).toContain("/dj/?k=DJKEY2345678");
+  });
+});

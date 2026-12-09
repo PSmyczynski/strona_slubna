@@ -18,6 +18,8 @@ const list = (items: Node[]) => (items.length ? h("ul", { class: "adm-list" }, .
 export function renderSummary(s: Summary, invs: AdminInvitation[], generatedAt: string): HTMLElement {
   const pending = invs.filter((i) => !i.response);
   const c = t.summary;
+  // poprawiny tylko, gdy ktoś jest na nie zaproszony (albo zapisał się, zanim zdjęto flagę)
+  const after = invs.some((i) => i.afterParty) || s.afterParty.total > 0;
   return h("div", { class: "adm-view" },
     h("p", { class: "adm-muted" }, c.generated(fmtDate(generatedAt || new Date().toISOString())), " · ", c.lastResponse(s.lastResponseAt ? fmtDate(s.lastResponseAt) : null)),
     h("div", { class: "adm-tiles" },
@@ -28,7 +30,8 @@ export function renderSummary(s: Summary, invs: AdminInvitation[], generatedAt: 
       tile(c.tiles.pending, s.pendingPersons, nInvitations(s.pendingInvitations)),
       s.undeclaredPersons > 0 ? tile(c.tiles.undeclared, s.undeclaredPersons, nInvitations(s.undeclaredInvitations)) : null,
       tile(c.tiles.bus, s.bus.total),
-      tile(c.tiles.lodging, s.lodging.total)),
+      tile(c.tiles.lodging, s.lodging.total),
+      after ? tile(c.tiles.afterParty, s.afterParty.total) : null),
     h("div", { class: "adm-columns" },
       section(c.pendingHeading, list(pending.map((i) =>
         h("li", {}, h("strong", {}, i.envelopeName), ` · ${nPersons(personCount(i))}`)))),
@@ -37,6 +40,8 @@ export function renderSummary(s: Summary, invs: AdminInvitation[], generatedAt: 
       section(c.lodgingHeading, list(s.lodging.list.map((l) =>
         h("li", {}, h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`),
           l.notes ? h("br") : null, l.notes ? h("span", { class: "adm-muted" }, l.notes) : null)))),
+      after ? section(c.afterPartyHeading, list(s.afterParty.list.map((l) =>
+        h("li", {}, h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`))))) : null,
       section(c.remarksHeading, list(s.remarks.map((r) =>
         h("li", {}, h("strong", {}, r.envelopeName), h("br"), r.text))))));
 }
