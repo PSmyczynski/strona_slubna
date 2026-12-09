@@ -33,6 +33,14 @@
     "text": "Wasza obecność jest dla nas najpiękniejszym prezentem.\nJeśli chcecie nas czymś obdarować — zamiast kwiatów przynieście butelkę wina do naszej domowej piwniczki."
   },
   "gallery": { "visibleFrom": null },
+  "afterParty": {
+    "time": "13:00",
+    "place": null,
+    "info": "Spokojny obiad, ognisko i tańce do wieczora — w tym samym miejscu, na luzie.\nMuzykę wybieracie Wy: dołączcie do naszej wspólnej kolejki w Spotify."
+  },
+  "thanks": {
+    "text": "Dziękujemy, że byliście z nami w tym wyjątkowym dniu!\nPoniżej znajdziecie wszystkie zdjęcia — Wasze i nasze."
+  },
   "contact": [
     { "name": "Natalia", "phone": "+48 600 000 000" },
     { "name": "Piotr", "phone": "+48 600 000 001" }

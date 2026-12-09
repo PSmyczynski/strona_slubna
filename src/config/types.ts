@@ -8,6 +8,14 @@ export interface Place {
   lng: number;
 }
 
+/** Poprawiny (dzień po weselu) — tylko dla zaproszeń z flagą „Poprawiny”. */
+export interface AfterParty {
+  time: string | null;
+  /** null = ta sama sala co przyjęcie */
+  place: Place | null;
+  info: string | null;
+}
+
 export interface WeddingConfig {
   couple: { bride: string; groom: string; initials: string };
   /** ISO "2028-08-18" */
@@ -20,6 +28,10 @@ export interface WeddingConfig {
   lodging: { info: string | null };
   gifts: { text: string | null };
   gallery: { visibleFrom: string | null };
+  /** loader zawsze ustawia (null = brak sekcji i pytania w RSVP) */
+  afterParty?: AfterParty | null;
+  /** podziękowania po weselu; text null = domyślny tekst z copy */
+  thanks?: { text: string | null };
   contact: { name: string; phone: string }[];
   apiUrl: string | null;
   /** Publiczny adres strony (bez końcowego /); musi być równy Script Property SITE_URL. null = origin bieżącej strony. */

@@ -1,5 +1,6 @@
 import { AdminError } from "./types";
-import type { AdminApi, AdminInvitation, AdminInvitationInput, HistoryEntry } from "./types";
+import type { AdminApi, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry } from "./types";
+import { sampleHall } from "../dev/sample-hall";
 
 // Atrapa panelu (apiUrl === null): przyjmuje DOWOLNE hasło o długości >= 12. Żadnego hasła w kodzie.
 const MIN_PASSWORD = 12;
@@ -60,6 +61,8 @@ function sample(): { invitations: AdminInvitation[]; history: Map<string, Histor
 export function createMockAdminApi(): AdminApi {
   const { invitations, history } = sample();
   const tokens = new Set<string>();
+  let hallDoc: HallDoc = { hall: sampleHall(), assignments: {}, version: 1 };
+  const settings: AdminSettings = { jamUrl: null, djKey: "DJ23456789AB", weddingDateSet: true };
   const auth = (token: string) => { if (!tokens.has(token)) throw new AdminError("unauthorized"); };
   const newCode = (): string => {
     for (;;) {
@@ -107,6 +110,34 @@ export function createMockAdminApi(): AdminApi {
       await delay();
       auth(token);
       return structuredClone(history.get(code) ?? []);
+    },
+    async hallGet(token) {
+      await delay();
+      auth(token);
+      return structuredClone(hallDoc);
+    },
+    async hallSave(token, doc) {
+      await delay();
+      auth(token);
+      if (doc.version !== hallDoc.version) throw new AdminError("conflict");
+      hallDoc = { ...structuredClone(doc), version: doc.version + 1 };
+      return structuredClone(hallDoc);
+    },
+    async hallImage(token) {
+      await delay();
+      auth(token);
+      return { imageId: "mock-hall" };
+    },
+    async settingsGet(token) {
+      await delay();
+      auth(token);
+      return { ...settings };
+    },
+    async settingsSave(token, s) {
+      await delay();
+      auth(token);
+      settings.jamUrl = s.jamUrl;
+      return { ...settings };
     },
   };
 }

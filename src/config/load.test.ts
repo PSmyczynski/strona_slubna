@@ -21,6 +21,17 @@ describe("loadConfig", () => {
     expect(loadConfig(valid).date).toBe("2028-08-18");
   });
 
+  it("poprawiny, podziękowania i parking: brak → null, place opcjonalne", () => {
+    const c = loadConfig(valid);
+    expect(c.afterParty).toBeNull();
+    expect(c.thanks).toEqual({ text: null });
+    expect(c.reception.parking).toBeNull();
+    const a = loadConfig({ ...valid, afterParty: { time: "13:00", info: " Obiad " }, thanks: { text: "Dzięki" } });
+    expect(a.afterParty).toEqual({ time: "13:00", place: null, info: "Obiad" });
+    expect(a.thanks?.text).toBe("Dzięki");
+    expect(() => loadConfig({ ...valid, afterParty: { place: { name: "X" } } })).toThrow(ConfigError);
+  });
+
   it("zamienia pusty string na null", () => {
     expect(loadConfig({ ...valid, lodging: { info: "" } }).lodging.info).toBeNull();
   });

@@ -65,6 +65,8 @@ function fakeApi(getInvitation: Api["getInvitation"]): Api & { getInvitation: Re
     submitRsvp: vi.fn(async () => ({ ok: true as const, submittedAt: "2027-01-01T00:00:00Z" })),
     listPhotos: vi.fn(async () => []),
     deletePhoto: vi.fn(async () => {}),
+    getDay: vi.fn(async () => ({ hall: null, mine: [], directory: null, jamUrl: null })),
+    requestSong: vi.fn(async () => {}),
     uploadPhoto: vi.fn(async () => {
       throw new ApiError("server");
     }),

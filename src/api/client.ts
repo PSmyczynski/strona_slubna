@@ -1,5 +1,5 @@
 import { ApiError } from "./types";
-import type { Api, ApiErrorKind, Invitation, Photo } from "./types";
+import type { Api, ApiErrorKind, DayInfo, Invitation, Photo } from "./types";
 import { createCall, UPLOAD_TIMEOUT_MS } from "./transport";
 import type { Reply } from "./transport";
 
@@ -31,7 +31,7 @@ function newUploadId(): string {
 }
 
 export { ApiError };
-export type { Api, Invitation, Photo, RsvpResponse } from "./types";
+export type { Api, DayInfo, Invitation, Photo, RsvpResponse } from "./types";
 
 function errorKind(error: string): ApiErrorKind {
   if (error === "deadline") return "deadline";
@@ -42,7 +42,7 @@ function errorKind(error: string): ApiErrorKind {
 /** Brak adresu API w produkcji: każde wywołanie kończy się błędem, więc strona pokazuje „API nie odpowiada”. */
 function unavailableApi(): Api {
   const fail = (): Promise<never> => Promise.reject(new ApiError("server", "Brak apiUrl"));
-  return { getInvitation: fail, submitRsvp: fail, listPhotos: fail, uploadPhoto: fail, deletePhoto: fail };
+  return { getInvitation: fail, submitRsvp: fail, listPhotos: fail, uploadPhoto: fail, deletePhoto: fail, getDay: fail, requestSong: fail };
 }
 
 /** Atrapa ładowana dynamicznie — tylko w trybie deweloperskim (nie trafia do wersji produkcyjnej). */
@@ -54,6 +54,8 @@ function lazyMockApi(): Api {
     listPhotos: async (...a) => (await mock).listPhotos(...a),
     uploadPhoto: async (...a) => (await mock).uploadPhoto(...a),
     deletePhoto: async (...a) => (await mock).deletePhoto(...a),
+    getDay: async (...a) => (await mock).getDay(...a),
+    requestSong: async (...a) => (await mock).requestSong(...a),
   };
 }
 
@@ -114,6 +116,12 @@ export function createApi(apiUrl: string | null, fetchImpl?: typeof fetch, allow
       const r = await post({ action: "photoDelete", code, id, token });
       if (!r.ok && r.error === "not_found") return; // już usunięte
       unwrap(r);
+    },
+    async getDay(code) {
+      return unwrap(await call(query("day", code))).day as DayInfo;
+    },
+    async requestSong(code, s) {
+      unwrap(await post({ action: "song", code, song: s.song, from: s.from }));
     },
   };
 }

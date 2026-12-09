@@ -91,6 +91,8 @@ export function loadConfig(raw: unknown): WeddingConfig {
   const lodging = obj(r.lodging, "lodging");
   const gifts = obj(r.gifts, "gifts");
   const gallery = obj(r.gallery, "gallery");
+  const after = r.afterParty == null ? null : obj(r.afterParty, "afterParty");
+  const thanks = r.thanks == null ? {} : obj(r.thanks, "thanks");
 
   return {
     couple: {
@@ -115,6 +117,12 @@ export function loadConfig(raw: unknown): WeddingConfig {
     lodging: { info: strOrNull(lodging.info, "lodging.info") },
     gifts: { text: strOrNull(gifts.text, "gifts.text") },
     gallery: { visibleFrom: isoDateOrNull(gallery.visibleFrom, "gallery.visibleFrom") },
+    afterParty: after && {
+      time: strOrNull(after.time, "afterParty.time"),
+      place: after.place == null ? null : place(after.place, "afterParty.place"),
+      info: strOrNull(after.info, "afterParty.info"),
+    },
+    thanks: { text: strOrNull(thanks.text, "thanks.text") },
     contact: arr(r.contact, "contact").map((e, i) => {
       const o = obj(e, `contact[${i}]`);
       return { name: str(o.name, `contact[${i}].name`), phone: str(o.phone, `contact[${i}].phone`) };

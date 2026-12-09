@@ -1,5 +1,6 @@
 import { ApiError } from "./types";
-import type { Api, Invitation, Photo, RsvpResponse } from "./types";
+import type { Api, Invitation, Photo, RsvpResponse, Seat } from "./types";
+import { sampleHall } from "../dev/sample-hall";
 
 const delay = () => new Promise<void>((r) => setTimeout(r, 300 + Math.random() * 300));
 
@@ -13,7 +14,7 @@ export function createMockApi(): Api {
     ["K7M2PQX", {
       code: "K7M2PQX", envelopeName: "Kochani Anna i Marek",
       people: [{ id: "p1", name: "Anna" }, { id: "p2", name: "Marek" }],
-      plusOne: true, bus: true, lodging: true, response: null,
+      plusOne: true, bus: true, lodging: true, afterParty: true, response: null,
     }],
     ["ABCD234", {
       code: "ABCD234", envelopeName: "Droga Ewo",
@@ -72,6 +73,21 @@ export function createMockApi(): Api {
       const i = photos.findIndex((p) => p.id === id);
       if (i >= 0) photos.splice(i, 1);
       tokens.delete(id);
+    },
+    async getDay(code) {
+      await delay();
+      const hall = sampleHall();
+      const label = (id: string) => hall.tables.find((t) => t.id === id)?.label ?? id;
+      const seat = (name: string, table: string, n: number): Seat => ({ name, table, tableLabel: label(table), seat: n });
+      const all = [seat("Anna", "t1", 0), seat("Marek", "t1", 1), seat("Ewa", "t2", 4), seat("Łukasz Kowalski", "t3", 2)];
+      const jamUrl = "https://open.spotify.com/socialsession/przyklad";
+      if (code.toUpperCase() === "K7M2PQX") return { hall, mine: all.slice(0, 2), directory: null, jamUrl };
+      if (code.toUpperCase() === "ABCD234") return { hall, mine: [all[2]], directory: null, jamUrl };
+      return { hall, mine: [], directory: all, jamUrl };   // kod wydarzenia (QR na stołach)
+    },
+    async requestSong(_code, s) {
+      await delay();
+      if (!s.song.trim()) throw new ApiError("server", "invalid");
     },
   };
 }

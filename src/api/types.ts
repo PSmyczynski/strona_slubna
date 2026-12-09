@@ -4,6 +4,8 @@ export interface RsvpResponse {
   bus: { wanted: boolean; seats: number; stop: string | null } | null;
   lodging: { wanted: boolean; persons: number; notes: string } | null;
   notes: string;
+  /** poprawiny — tylko gdy zaproszenie ma flagę `afterParty` */
+  afterParty?: { wanted: boolean; persons: number } | null;
   submittedAt?: string;
 }
 
@@ -14,6 +16,8 @@ export interface Invitation {
   plusOne: boolean;
   bus: boolean;
   lodging: boolean;
+  /** zaproszenie na poprawiny (flaga „Poprawiny” w panelu) */
+  afterParty?: boolean;
   response: RsvpResponse | null;
 }
 
@@ -29,6 +33,48 @@ export interface Photo {
   deleteToken?: string;
 }
 
+/** Stół na planie sali: x, y — środek (ułamki szerokości/wysokości rzutu); size — średnica / długość (ułamek szerokości). */
+export interface Table {
+  id: string;
+  label: string;
+  shape: "round" | "rect";
+  x: number;
+  y: number;
+  size: number;
+  /** prostokątny obrócony o 90° */
+  rotated: boolean;
+  seats: number;
+}
+
+export interface Hall {
+  /** rzut sali na Dysku; null = sam schemat stołów */
+  imageId: string | null;
+  /** szerokość / wysokość rzutu */
+  aspect: number;
+  tables: Table[];
+}
+
+/** Krzesło: seat liczone od 0 (gościom pokazujemy seat + 1). */
+export interface SeatRef {
+  table: string;
+  seat: number;
+}
+
+export interface Seat extends SeatRef {
+  name: string;
+  tableLabel: string;
+}
+
+/** Dane dnia wesela/poprawin (GET ?action=day). */
+export interface DayInfo {
+  hall: Hall | null;
+  /** kod osobisty: miejsca osób z zaproszenia; kod wydarzenia: [] */
+  mine: Seat[];
+  /** tylko kod wydarzenia i tylko w dniu wesela: wszyscy posadzeni (wyszukiwarka); inaczej null */
+  directory: Seat[] | null;
+  jamUrl: string | null;
+}
+
 export interface Api {
   getInvitation(code: string): Promise<Invitation | null>;
   submitRsvp(code: string, r: RsvpResponse): Promise<{ ok: true; submittedAt: string }>;
@@ -39,6 +85,9 @@ export interface Api {
   ): Promise<Photo>;
   /** usuwa zdjęcie wysłane z tego urządzenia (token z uploadPhoto); już usunięte = sukces */
   deletePhoto(code: string, id: string, token: string): Promise<void>;
+  getDay(code: string): Promise<DayInfo>;
+  /** prośba o piosenkę dla DJ-a (serwer przyjmuje tylko w dniu wesela) */
+  requestSong(code: string, s: { song: string; from: string }): Promise<void>;
 }
 
 export type ApiErrorKind = "network" | "server" | "deadline" | "forbidden";

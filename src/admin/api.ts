@@ -1,12 +1,12 @@
 import { createCall } from "../api/transport";
 import { AdminError } from "./types";
-import type { AdminApi, AdminErrorKind, AdminInvitation, AdminInvitationInput, HistoryEntry } from "./types";
+import type { AdminApi, AdminErrorKind, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry } from "./types";
 
 export { AdminError };
-export type { AdminApi, AdminErrorKind, AdminInvitation, AdminInvitationInput, HistoryEntry };
+export type { AdminApi, AdminErrorKind, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry };
 
 function errorKind(error: string): AdminErrorKind {
-  if (error === "unauthorized" || error === "rate_limited" || error === "invalid" || error === "not_found") return error;
+  if (error === "unauthorized" || error === "rate_limited" || error === "invalid" || error === "not_found" || error === "conflict") return error;
   return "server";
 }
 
@@ -18,7 +18,7 @@ export function adminApiAvailable(apiUrl: string | null, allowMock = true): bool
 
 function unavailableAdminApi(): AdminApi {
   const fail = (): Promise<never> => Promise.reject(new AdminError("server", "Brak apiUrl"));
-  return { login: fail, list: fail, save: fail, remove: fail, history: fail };
+  return { login: fail, list: fail, save: fail, remove: fail, history: fail, hallGet: fail, hallSave: fail, hallImage: fail, settingsGet: fail, settingsSave: fail };
 }
 
 /** Atrapa ładowana dynamicznie — tylko w trybie deweloperskim (nie trafia do wersji produkcyjnej). */
@@ -30,6 +30,11 @@ function lazyMockAdminApi(): AdminApi {
     save: async (...a) => (await mock).save(...a),
     remove: async (...a) => (await mock).remove(...a),
     history: async (...a) => (await mock).history(...a),
+    hallGet: async (...a) => (await mock).hallGet(...a),
+    hallSave: async (...a) => (await mock).hallSave(...a),
+    hallImage: async (...a) => (await mock).hallImage(...a),
+    settingsGet: async (...a) => (await mock).settingsGet(...a),
+    settingsSave: async (...a) => (await mock).settingsSave(...a),
   };
 }
 
@@ -72,6 +77,21 @@ export function createAdminApi(apiUrl: string | null, fetchImpl?: typeof fetch, 
     },
     async history(token, code) {
       return (await op("history", { code }, token)).responses as HistoryEntry[];
+    },
+    async hallGet(token) {
+      return (await op("hallGet", {}, token)).doc as HallDoc;
+    },
+    async hallSave(token, doc) {
+      return (await op("hallSave", { doc }, token)).doc as HallDoc;
+    },
+    async hallImage(token, base64) {
+      return { imageId: String((await op("hallImage", { base64, mime: "image/jpeg" }, token)).imageId) };
+    },
+    async settingsGet(token) {
+      return (await op("settingsGet", {}, token)).settings as AdminSettings;
+    },
+    async settingsSave(token, s) {
+      return (await op("settingsSave", { jamUrl: s.jamUrl }, token)).settings as AdminSettings;
     },
   };
 }
