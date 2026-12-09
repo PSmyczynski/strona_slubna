@@ -83,4 +83,15 @@ describe("formularz zaproszenia", () => {
     await tick();
     expect(f.querySelector("[role=alert]")!.textContent).toBe("Spróbuj ponownie za chwilę");
   });
+  it("przełącznik Poprawiny: stan z zaproszenia i zapis afterParty", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const f = renderGuestForm({ invitation: inv({ afterParty: true }), onSave, onCancel: () => {} });
+    const box = f.querySelector<HTMLInputElement>("#gf-after")!;
+    expect(box.checked).toBe(true);
+    expect(f.textContent).toContain("Poprawiny");
+    box.checked = false;
+    submit(f);
+    await tick();
+    expect(onSave.mock.calls[0][0].afterParty).toBe(false);
+  });
 });

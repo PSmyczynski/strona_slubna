@@ -139,3 +139,44 @@ textarea.adm-input { resize: vertical; }
 .adm-qr__img { width: min(256px, 100%); height: auto; aspect-ratio: 1; background: #fff; border: 1px solid #d6e3d8; border-radius: 8px; }
 .adm-qr__url { overflow-wrap: anywhere; max-width: 100%; }
 .adm-qr .adm-actions { justify-content: center; }
+
+/* plan sali */
+.adm-hall__bar .adm-actions { margin-top: 0; align-items: center; }
+.adm-hall__unseated { margin-top: .6rem; }
+.adm-hall__unseated summary { cursor: pointer; font-weight: 700; color: var(--color-green); min-height: 44px; display: flex; align-items: center; }
+.adm-hall__grid { display: grid; gap: 1rem; }
+.adm-hall__stage { background: #fff; border: 1px solid #d6e3d8; border-radius: 10px; padding: .4rem; min-width: 0; }
+/* touch-action: przeciąganie stołu palcem nie przewija strony (stronę przewija się poza planem) */
+.adm-hall__svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.adm-hall__floor { fill: #f4f1e8; }
+.adm-hall__table { cursor: grab; }
+.adm-hall__table > circle, .adm-hall__table > rect { fill: #e9f1ea; stroke: var(--color-green); stroke-width: 3; }
+.adm-hall__table.is-selected > circle, .adm-hall__table.is-selected > rect { fill: #fbf0d6; stroke: var(--color-rose); stroke-width: 5; }
+.adm-hall__label { fill: var(--color-green-deep); font-family: var(--font-serif); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.adm-hall__chair { cursor: pointer; }
+.adm-hall__chair circle { fill: #fff; stroke: #7d9483; stroke-width: 2; }
+.adm-hall__chair circle.adm-hall__hit { fill: transparent; stroke: none; }
+.adm-hall__chair text { fill: #22342a; font-family: var(--font-serif); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.adm-hall__chair.is-taken circle:not(.adm-hall__hit) { fill: var(--color-green); stroke: var(--color-green-deep); }
+.adm-hall__chair.is-taken text { fill: #fff; }
+.adm-hall__chair.is-declined circle:not(.adm-hall__hit) { fill: #f8e4e4; stroke: #8a1c1c; stroke-width: 3; stroke-dasharray: 4 3; }
+.adm-hall__chair.is-orphan circle:not(.adm-hall__hit) { fill: #fbf0d6; stroke: #b07a00; stroke-width: 3; stroke-dasharray: 4 3; }
+.adm-hall__side .adm-label:first-of-type { margin-top: 0; }
+.adm-hall__range { width: 100%; min-height: 44px; accent-color: var(--color-green); }
+.adm-hall__tables { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.adm-hall__chairs { margin-top: 1rem; }
+.adm-hall__chairbtn, .adm-hall__person {
+  width: 100%; min-height: 44px; padding: .35rem .7rem; border: 1px solid #d6e3d8; border-left: 4px solid #d6e3d8; border-radius: 8px;
+  background: #fff; text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.adm-hall__chairbtn:hover, .adm-hall__person:hover { background: #e9f1ea; }
+.adm-hall__chairbtn.is-taken { border-left-color: var(--color-green); font-weight: 600; }
+.adm-hall__chairbtn.is-declined { border-left-color: #8a1c1c; color: #8a1c1c; }
+.adm-hall__chairbtn.is-orphan { border-left-color: #b07a00; color: #7a5200; }
+.adm-hall__chairbtn.is-free { color: #52675a; }
+.adm-hall__person.is-current { border-left-color: var(--color-green); }
+.adm-hall__people { max-height: min(55vh, 28rem); overflow-y: auto; }
+@media (min-width: 900px) {
+  .adm-hall__grid { grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; }
+  .adm-hall__side { position: sticky; top: 60px; max-height: calc(100vh - 80px); overflow-y: auto; }
+}

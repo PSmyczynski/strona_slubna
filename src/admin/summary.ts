@@ -17,6 +17,7 @@ export interface Summary {
   undeclaredInvitations: number;
   bus: { total: number; byStop: { stop: string; seats: number; who: string[] }[] };
   lodging: { total: number; list: { envelopeName: string; persons: number; notes: string }[] };
+  afterParty: { total: number; list: { envelopeName: string; persons: number }[] };
   remarks: { envelopeName: string; text: string }[];
   lastResponseAt: string | null;
 }
@@ -40,6 +41,8 @@ export function summarize(invs: AdminInvitation[]): Summary {
   let last: string | null = null;
   const stops = new Map<string, { stop: string; seats: number; who: string[] }>();
   const lodgingList: Summary["lodging"]["list"] = [];
+  const afterList: Summary["afterParty"]["list"] = [];
+  let afterTotal = 0;
   const remarks: Summary["remarks"] = [];
 
   for (const inv of invs) {
@@ -74,6 +77,10 @@ export function summarize(invs: AdminInvitation[]): Summary {
       lodgingTotal += r.lodging.persons;
       lodgingList.push({ envelopeName: inv.envelopeName, persons: r.lodging.persons, notes: r.lodging.notes });
     }
+    if (r.afterParty?.wanted) {
+      afterTotal += r.afterParty.persons;
+      afterList.push({ envelopeName: inv.envelopeName, persons: r.afterParty.persons });
+    }
     if (r.notes.trim()) remarks.push({ envelopeName: inv.envelopeName, text: r.notes.trim() });
     const at = inv.respondedAt ?? r.submittedAt ?? null;
     if (at && (!last || at > last)) last = at;
@@ -85,6 +92,7 @@ export function summarize(invs: AdminInvitation[]): Summary {
     undeclaredPersons, undeclaredInvitations,
     bus: { total: busTotal, byStop: [...stops.values()].sort((a, b) => a.stop.localeCompare(b.stop, "pl")) },
     lodging: { total: lodgingTotal, list: lodgingList },
+    afterParty: { total: afterTotal, list: afterList },
     remarks, lastResponseAt: last,
   };
 }

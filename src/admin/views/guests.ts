@@ -94,7 +94,7 @@ function guestRow(i: AdminInvitation, a: GuestsActions): HTMLElement {
       h("h3", { class: "adm-guest__name" }, i.envelopeName),
       h("span", { class: `adm-status adm-status--${st}` }, c.status[st])),
     h("p", { class: "adm-guest__meta" },
-      [c.persons(personCount(i)), i.plusOne ? c.badges.plusOne : "", i.bus ? c.badges.bus : "", i.lodging ? c.badges.lodging : ""]
+      [c.persons(personCount(i)), i.plusOne ? c.badges.plusOne : "", i.bus ? c.badges.bus : "", i.lodging ? c.badges.lodging : "", i.afterParty ? c.badges.afterParty : ""]
         .filter(Boolean).join(" · "),
       h("span", { class: "adm-code" }, ` ${i.code}`)),
     h("div", { class: "adm-guest__actions" },

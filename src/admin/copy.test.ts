@@ -31,6 +31,7 @@ describe("adminErrorText", () => {
     expect(adminErrorText(new AdminError("unauthorized"))).toBe(t.errors.unauthorized);
     expect(adminErrorText(new AdminError("unauthorized"), { login: true })).toBe("Nieprawidłowe hasło");
     expect(adminErrorText(new Error("coś"))).toBe(t.errors.server);
+    expect(adminErrorText(new AdminError("conflict"))).toMatch(/odśwież/);
   });
   it("invalid: komunikat serwera albo ogólny", () => {
     expect(adminErrorText(new AdminError("invalid", "Imię jest za długie"))).toBe("Imię jest za długie");

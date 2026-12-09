@@ -15,10 +15,10 @@ function sample(): { invitations: AdminInvitation[]; history: Map<string, Histor
   const invitations: AdminInvitation[] = [
     inv({ // będą, z autobusem i przystankiem, z osobą towarzyszącą
       code: "K7M2PQX", envelopeName: "Kochani Anna i Marek", slots: slots("Anna Kowalska", "Marek Kowalski"),
-      plusOne: true, bus: true, lodging: true, respondedAt: "2027-03-14T18:20:00Z",
+      plusOne: true, bus: true, lodging: true, afterParty: true, respondedAt: "2027-03-14T18:20:00Z",
       response: { attendance: { p1: true, p2: true }, companion: "Kasia Nowicka",
         bus: { wanted: true, seats: 3, stop: "Oleśnica" }, lodging: { wanted: true, persons: 3, notes: "Prosimy o dostawkę dla Kasi" },
-        notes: "Nie możemy się doczekać!", submittedAt: "2027-03-14T18:20:00Z" },
+        afterParty: { wanted: true, persons: 3 }, notes: "Nie możemy się doczekać!", submittedAt: "2027-03-14T18:20:00Z" },
     }),
     inv({ // nie będą
       code: "ABCD234", envelopeName: "Droga Ewo", slots: slots("Ewa Wiśniewska"), respondedAt: "2027-03-02T09:05:00Z",
@@ -37,7 +37,7 @@ function sample(): { invitations: AdminInvitation[]; history: Map<string, Histor
     }),
     inv({ // nocleg z uwagami
       code: "STUVWX4", envelopeName: "Ciocia Basia i Wujek Zbyszek", slots: slots("Barbara Mazur", "Zbigniew Mazur"),
-      bus: true, lodging: true, notes: "Wujek ma problem ze schodami", respondedAt: "2027-03-20T20:41:00Z",
+      bus: true, lodging: true, afterParty: true, notes: "Wujek ma problem ze schodami", respondedAt: "2027-03-20T20:41:00Z",
       response: { attendance: { p1: true, p2: true }, companion: null, bus: { wanted: false, seats: 0, stop: null },
         lodging: { wanted: true, persons: 2, notes: "Pokój na parterze, wujek ma problem ze schodami" },
         notes: "Dojedziemy własnym samochodem.", submittedAt: "2027-03-20T20:41:00Z" },
@@ -61,7 +61,9 @@ function sample(): { invitations: AdminInvitation[]; history: Map<string, Histor
 export function createMockAdminApi(): AdminApi {
   const { invitations, history } = sample();
   const tokens = new Set<string>();
-  let hallDoc: HallDoc = { hall: sampleHall(), assignments: {}, version: 1 };
+  // przykładowe rozsadzenie: dwie osoby + odmowa (krzesło oznaczone „nie będzie”)
+  let hallDoc: HallDoc = { hall: sampleHall(), version: 1, assignments: {
+    "K7M2PQX:p1": { table: "t1", seat: 0 }, "K7M2PQX:p2": { table: "t1", seat: 1 }, "ABCD234:p1": { table: "t2", seat: 0 } } };
   const settings: AdminSettings = { jamUrl: null, djKey: "DJ23456789AB", weddingDateSet: true };
   const auth = (token: string) => { if (!tokens.has(token)) throw new AdminError("unauthorized"); };
   const newCode = (): string => {

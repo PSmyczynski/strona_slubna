@@ -61,6 +61,7 @@ export function renderGuestForm({ invitation, onSave, onCancel }: GuestFormOptio
   const plusOne = toggle("gf-plus", c.plusOne, invitation?.plusOne ?? false);
   const bus = toggle("gf-bus", c.bus, invitation?.bus ?? false);
   const lodging = toggle("gf-lodging", c.lodging, invitation?.lodging ?? false);
+  const afterParty = toggle("gf-after", c.afterParty, invitation?.afterParty ?? false);
 
   const notes = h("textarea", { name: "notes", id: "gf-notes", class: "adm-input", rows: 3, maxlength: MAX_NOTES });
   notes.value = invitation?.notes ?? "";
@@ -72,7 +73,7 @@ export function renderGuestForm({ invitation, onSave, onCancel }: GuestFormOptio
     invitation?.response ? h("p", { class: "adm-warning", "data-warning": true, role: "note" }, c.warning) : null,
     h("label", { for: "gf-name", class: "adm-label" }, c.envelopeName), name,
     h("fieldset", { class: "adm-fieldset" }, h("legend", { class: "adm-label" }, c.persons), ...rows, addBtn),
-    h("div", { class: "adm-toggles" }, plusOne.el, bus.el, lodging.el),
+    h("div", { class: "adm-toggles" }, plusOne.el, bus.el, lodging.el, afterParty.el),
     h("label", { for: "gf-notes", class: "adm-label" }, c.notes), notes,
     err,
     h("div", { class: "adm-actions" }, save, h("button", { type: "button", class: "adm-btn", onclick: onCancel }, t.form.cancel)));
@@ -86,7 +87,8 @@ export function renderGuestForm({ invitation, onSave, onCancel }: GuestFormOptio
     if (slots.every((s) => !s)) { err.textContent = c.errPersons; return; }
     const input: AdminInvitationInput = {
       ...(invitation ? { code: invitation.code } : {}),
-      envelopeName, slots, plusOne: plusOne.box.checked, bus: bus.box.checked, lodging: lodging.box.checked, notes: notes.value.trim(),
+      envelopeName, slots, plusOne: plusOne.box.checked, bus: bus.box.checked, lodging: lodging.box.checked,
+      afterParty: afterParty.box.checked, notes: notes.value.trim(),
     };
     save.disabled = true;
     save.textContent = c.saving;
