@@ -331,33 +331,6 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     main.append(sec);
   }
 
-  /* ---------- Poprawiny: zielona karta na łące; w etapie `poprawiny` przycisk Jamu (mountJam) ---------- */
-  const jamSlot = h("div", { class: "after-party__jam" });
-  if (cfg.afterParty) {
-    const ap = cfg.afterParty;
-    const place = ap.place ?? cfg.reception;
-    const sec = h(
-      "section",
-      { class: "pg-sec after-party", "data-section": "afterParty", id: "poprawiny", "aria-labelledby": "poprawiny-h" },
-      photo("meadow-lavender"),
-      h(
-        "div",
-        { class: "garden-card rv" },
-        sectionTitle("poprawiny-h", copy.page.afterParty.title, "garden-card__title"),
-        h("p", { class: "caps-s" }, weekdayDate(addDays(cfg.date, 1))),
-        ap.time && h("p", { class: "garden-card__big" }, ap.time),
-        h("p", { class: "garden-card__where" }, bindOrphans(place.name)),
-        h("p", { class: "garden-card__addr" }, bindOrphans(place.address)),
-        parkingLine(place.parking, "garden-card__addr"),
-        mapLink(place.name, place.lat, place.lng),
-        ...(ap.info ? paragraphs(ap.info, "garden-card__text") : []),
-        jamSlot,
-      ),
-    );
-    sections.set("afterParty", sec);
-    main.append(sec);
-  }
-
   /* ---------- Prośba o piosenkę (moduł: src/page/day.ts) ---------- */
   const songsSlot = h("div", { class: "day-slot" });
   const songsSec = h(
@@ -403,18 +376,30 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   }
   if (sections.has("bus") || sections.has("lodging")) main.append(duo);
 
-  /* ---------- RSVP (karta: src/rsvp; tu tło ze zdjęciem i komunikaty bez formularza) ---------- */
-  const rsvpSlot = h("div", { class: "rsvp-slot rv" });
-  if (!event) {
-    // nazwa sekcji poza kartą: nagłówek karty zmienia się z widokiem (komunikat, formularz, podziękowanie)
+  /* ---------- Poprawiny: zielona karta na łące; w etapie `poprawiny` przycisk Jamu (mountJam) ---------- */
+  const jamSlot = h("div", { class: "after-party__jam" });
+  if (cfg.afterParty) {
+    const ap = cfg.afterParty;
+    const place = ap.place ?? cfg.reception;
     const sec = h(
       "section",
-      { class: "pg-sec rsvp", "data-section": "rsvp", id: "rsvp", "aria-labelledby": "rsvp-h" },
-      h("span", { id: "rsvp-h", hidden: true }, copy.rsvp.title),
-      photo("daisies"),
-      rsvpSlot,
+      { class: "pg-sec after-party", "data-section": "afterParty", id: "poprawiny", "aria-labelledby": "poprawiny-h" },
+      photo("roses-garden"),
+      h(
+        "div",
+        { class: "garden-card rv" },
+        sectionTitle("poprawiny-h", copy.page.afterParty.title, "garden-card__title"),
+        h("p", { class: "caps-s" }, weekdayDate(addDays(cfg.date, 1))),
+        ap.time && h("p", { class: "garden-card__big" }, ap.time),
+        h("p", { class: "garden-card__where" }, bindOrphans(place.name)),
+        h("p", { class: "garden-card__addr" }, bindOrphans(place.address)),
+        parkingLine(place.parking, "garden-card__addr"),
+        mapLink(place.name, place.lat, place.lng),
+        ...(ap.info ? paragraphs(ap.info, "garden-card__text") : []),
+        jamSlot,
+      ),
     );
-    sections.set("rsvp", sec);
+    sections.set("afterParty", sec);
     main.append(sec);
   }
 
@@ -436,7 +421,6 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     main.append(sec);
   }
 
-  /* ---------- Galeria (blok z nagłówkiem: src/gallery) ---------- */
   /* ---------- Jak zmieni się strona (oś w stylu planu dnia; linia poprawin tylko z flagą) ---------- */
   const dayMonth = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
   const step = (iso: string, label: string) =>
@@ -460,6 +444,21 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
     main.append(sec);
   }
 
+  /* ---------- RSVP (karta: src/rsvp; tu tło ze zdjęciem i komunikaty bez formularza) ---------- */
+  const rsvpSlot = h("div", { class: "rsvp-slot rv" });
+  if (!event) {
+    // nazwa sekcji poza kartą: nagłówek karty zmienia się z widokiem (komunikat, formularz, podziękowanie)
+    const sec = h(
+      "section",
+      { class: "pg-sec rsvp", "data-section": "rsvp", id: "rsvp", "aria-labelledby": "rsvp-h" },
+      h("span", { id: "rsvp-h", hidden: true }, copy.rsvp.title),
+      photo("daisies"),
+      rsvpSlot,
+    );
+    sections.set("rsvp", sec);
+    main.append(sec);
+  }
+
   /* ---------- Podziękowania (etap po; wygląd jak prezenty) ---------- */
   const thanksSec = h(
     "section",
@@ -476,6 +475,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   sections.set("thanks", thanksSec);
   main.append(thanksSec);
 
+  /* ---------- Galeria (blok z nagłówkiem: src/gallery) ---------- */
   const gallerySlot = h("div", { class: "gallery-slot rv" });
   const gallerySec = h(
     "section",

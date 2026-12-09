@@ -47,13 +47,13 @@ describe("visibleSections", () => {
 
   it("public, pełny config → kolejność jak w specu 7.3 (bez galerii)", () => {
     const s = visibleSections(cfg(), { mode: "public", invitation: null, today, stage: "przed" });
-    expect(s).toEqual(["welcome", "ceremony", "reception", "schedule", "bus", "lodging", "rsvp", "gifts", "timeline", "contact"]);
+    expect(s).toEqual(["welcome", "ceremony", "reception", "schedule", "bus", "lodging", "gifts", "timeline", "rsvp", "contact"]);
   });
 
   it("personal, pełny config i zaproszenie z autobusem i noclegiem → wszystkie sekcje w kolejności 7.3", () => {
     const s = visibleSections(cfg(), { mode: "personal", invitation: inv(), today, stage: "przed" });
     expect(s).toEqual([
-      "welcome", "ceremony", "reception", "schedule", "bus", "lodging", "rsvp", "gifts", "timeline", "gallery", "contact",
+      "welcome", "ceremony", "reception", "schedule", "bus", "lodging", "gifts", "timeline", "rsvp", "contact",
     ]);
   });
 
@@ -66,7 +66,7 @@ describe("visibleSections", () => {
       gifts: { text: null },
       contact: [],
     });
-    expect(visibleSections(empty, { mode: "public", invitation: null, today, stage: "przed" })).toEqual(["welcome", "reception", "rsvp", "timeline"]);
+    expect(visibleSections(empty, { mode: "public", invitation: null, today, stage: "przed" })).toEqual(["welcome", "reception", "timeline", "rsvp"]);
   });
 
   it("personal z invitation.bus = false i ustawionym bus.info → bez bus", () => {
@@ -89,7 +89,7 @@ describe("visibleSections", () => {
   it("personal, gallery.visibleFrom = 2028-08-18: dzień wcześniej bez galerii, w dniu wesela jest", () => {
     const c = cfg({ gallery: { visibleFrom: "2028-08-18" } });
     const before = visibleSections(c, { mode: "personal", invitation: inv(), today: new Date("2028-08-17T21:59:00Z") /* 23:59 w Warszawie */, stage: "przed" });
-    const on = visibleSections(c, { mode: "personal", invitation: inv(), today: new Date("2028-08-17T22:01:00Z") /* 00:01 w Warszawie */, stage: "przed" });
+    const on = visibleSections(c, { mode: "personal", invitation: inv(), today: new Date("2028-08-17T22:01:00Z") /* 00:01 w Warszawie */, stage: "wesele" });
     expect(before).not.toContain("gallery");
     expect(on).toContain("gallery");
   });
@@ -111,6 +111,12 @@ describe("visibleSections — etapy strony (spec, Cele 2–5)", () => {
   const flagged = inv({ afterParty: true });
   const at = (stage: Stage, mode: "public" | "personal" | "event", invitation: Invitation | null = null) =>
     visibleSections(c, { mode, invitation, today, stage });
+
+  it("przed + personal z flagą: poprawiny po noclegu, oś przed RSVP, RSVP ostatnie przed kontaktem, bez galerii", () => {
+    expect(at("przed", "personal", flagged)).toEqual([
+      "welcome", "ceremony", "reception", "schedule", "bus", "lodging", "afterParty", "gifts", "timeline", "rsvp", "contact",
+    ]);
+  });
 
   it("przed + public → z timeline, bez afterParty", () => {
     expect(at("przed", "public")).toContain("timeline");

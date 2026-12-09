@@ -130,7 +130,7 @@ describe("startApp", () => {
     // autobus: zaproszenie bez autobusu → sekcji nie ma; nocleg: jest
     expect(visible(root)).not.toContain("bus");
     expect(visible(root)).toContain("lodging");
-    expect(visible(root)).toContain("gallery");
+    expect(visible(root)).not.toContain("gallery");   // galeria dopiero od dnia wesela
   });
 
   it('search="" → komunikat o kodzie QR, bez formularza i bez galerii', async () => {
@@ -177,7 +177,7 @@ describe("startApp", () => {
     expect(stage).toContain(copy.envelope.publicGreeting.caps);
     root.querySelector<HTMLButtonElement>('.env-stage button[aria-label="Otwórz zaproszenie"]')!.click();
     await done;
-    expect(visible(root)).toEqual(["welcome", "ceremony", "reception", "schedule", "bus", "lodging", "rsvp", "gifts", "timeline", "contact"]);
+    expect(visible(root)).toEqual(["welcome", "ceremony", "reception", "schedule", "bus", "lodging", "gifts", "timeline", "rsvp", "contact"]);
     expect(text(root.querySelector("[data-section=rsvp]"))).toContain(copy.apiDown);
     expect(root.querySelector("form")).toBeNull();
     expect(text(root.querySelector("[data-section=ceremony]"))).toContain("Kościół pw. św. Anny");
@@ -196,7 +196,7 @@ describe("startApp", () => {
     answer(anna);
     await waitFor(() => root.querySelector("[data-section=rsvp] form"));
     expect(text(root.querySelector("[data-section=welcome]"))).toContain("Kochani Anna i Marek");
-    expect(visible(root)).toContain("gallery");
+    expect(visible(root)).not.toContain("gallery");   // galeria dopiero od dnia wesela
   });
 
   it("apiDown → „Spróbuj ponownie” pyta API jeszcze raz i pokazuje formularz; komunikat w regionie status, fokus zostaje w sekcji", async () => {
@@ -257,15 +257,13 @@ describe("startApp", () => {
     expect(error).toHaveBeenCalled();
   });
 
-  it("mountGallery rzuca → w galerii komunikat, formularz RSVP zostaje", async () => {
+  it("mountGallery rzuca (dzień wesela) → w galerii komunikat, reszta strony zostaje", async () => {
     broken.gallery = true;
     vi.spyOn(console, "error").mockImplementation(() => {});
     const api = fakeApi(async () => anna);
-    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now });
-    (await seal(root)).click();
-    await done;
-    expect(text(root.querySelector("[data-section=gallery]"))).toContain(galleryCopy.loadError);
-    expect(root.querySelector("[data-section=rsvp] form")).not.toBeNull();
+    await startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now: () => new Date("2028-08-18T10:00:00Z") });
+    await waitFor(() => text(root.querySelector("[data-section=gallery]")).includes(galleryCopy.loadError));
+    expect(visible(root)).toContain("schedule");
   });
 
   it("nieoczekiwany błąd przy pokazywaniu zaproszenia → komunikat z „Spróbuj ponownie”, koperta i tak się otwiera", async () => {

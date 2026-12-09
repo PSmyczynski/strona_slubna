@@ -6,7 +6,8 @@
  *   osobistej tylko z daną opcją w zaproszeniu; `afterParty` tylko osobiste z flagą; `timeline` na ogólnej i osobistej;
  *   wejście wydarzeniowe (QR na stołach): tylko powitanie i galeria;
  * - `wesele` / `poprawiny` / `po`: listy z tabeli w specu, nadal bez sekcji pustych w configu;
- * - `gallery`: z linku osobistego (od `gallery.visibleFrom`, jeśli ustawione) i wydarzeniowego (bez względu na datę).
+ * - `gallery`: od dnia wesela z linku osobistego (od `gallery.visibleFrom`, jeśli ustawione) i wydarzeniowego; przed ślubem
+ *   tylko z QR na stołach (do sprawdzenia kodów).
  */
 import { warsawDay } from "../lib/warsaw";
 import type { Invitation } from "../api/types";
@@ -46,7 +47,8 @@ function stageSections(stage: Stage, mode: Mode, afterPartyGuest: boolean): Sect
     case "przed":
       return mode === "event"
         ? ["welcome", "gallery"]
-        : ["welcome", "ceremony", "reception", "schedule", "afterParty", "bus", "lodging", "rsvp", "gifts", "timeline", "gallery", "contact"];
+        // bez galerii przed ślubem; poprawiny po informacjach o weselu, RSVP na końcu (kontakt jako stopka) — decyzja Piotra
+        : ["welcome", "ceremony", "reception", "schedule", "bus", "lodging", "afterParty", "gifts", "timeline", "rsvp", "contact"];
     case "wesele":
       if (mode === "event") return ["welcome", "seat", "schedule", "songs", "gallery"];
       if (mode === "personal") return ["welcome", "seat", "ceremony", "reception", "schedule", "songs", "gallery", "contact"];
