@@ -29,10 +29,12 @@ function parseFlag(v) {
   return s === "tak" || s === "x" || s === "1" || s === "true";
 }
 
-function generateCode(existing, rand) {
+/** length domyślnie CODE_LENGTH (kody zaproszeń); klucz DJ-a ma 12 znaków. */
+function generateCode(existing, rand, length) {
+  var len = length || CODE_LENGTH;
   for (var attempt = 0; attempt < 1000; attempt++) {
     var code = "";
-    for (var i = 0; i < CODE_LENGTH; i++) {
+    for (var i = 0; i < len; i++) {
       code += CODE_ALPHABET.charAt(Math.floor(rand() * CODE_ALPHABET.length) % CODE_ALPHABET.length);
     }
     if (!existing.has(code)) return code;
@@ -53,6 +55,7 @@ function rowToInvitation(row, latestResponse) {
     plusOne: parseFlag(row["+1"]),
     bus: parseFlag(row["Autobus"]),
     lodging: parseFlag(row["Nocleg"]),
+    afterParty: parseFlag(row["Poprawiny"]),
     response: latestResponse || null,
   };
 }
@@ -71,6 +74,8 @@ function responseToRow(code, r, inv, now) {
   });
   var bus = r.bus && r.bus.wanted ? r.bus : null;
   var lodging = r.lodging && r.lodging.wanted ? r.lodging : null;
+  var afterParty = r.afterParty && r.afterParty.wanted ? r.afterParty : null;
+  // Poprawiny dopisane ZA „JSON” — COL_CURRENT / COL_JSON w Code.js się nie przesuwają
   return [
     now.toISOString(),
     code,
@@ -87,6 +92,8 @@ function responseToRow(code, r, inv, now) {
     safeCell(r.notes),
     "TAK",
     JSON.stringify(r),
+    afterParty ? "TAK" : "NIE",
+    afterParty ? afterParty.persons : "",
   ];
 }
 
@@ -145,6 +152,19 @@ function validateResponse(r, inv) {
       if (r.lodging.notes != null && (typeof r.lodging.notes !== "string" || r.lodging.notes.length > MAX_NOTES)) {
         return "Nieprawidłowe uwagi do noclegu";
       }
+    }
+  }
+
+  if (r.afterParty != null) {
+    if (typeof r.afterParty !== "object" || typeof r.afterParty.wanted !== "boolean") return "Nieprawidłowe poprawiny";
+    if (r.afterParty.wanted) {
+      if (!inv.afterParty) return "To zaproszenie nie obejmuje poprawin";
+      if (!anyPresent) return "Poprawiny bez obecnych gości";
+      var present = inv.people.filter(function (p) {
+        return att[p.id] === true;
+      }).length;
+      var withCompanion = inv.plusOne && typeof r.companion === "string" && r.companion.trim() !== "" ? 1 : 0;
+      if (!isInt(r.afterParty.persons, 1, present + withCompanion)) return "Nieprawidłowa liczba osób na poprawiny";
     }
   }
 
@@ -260,7 +280,18 @@ function normalizeResponse(r, inv) {
       ? { wanted: true, persons: r.lodging.persons, notes: r.lodging.notes ? String(r.lodging.notes) : "" }
       : { wanted: false, persons: 0, notes: "" };
   }
-  return { attendance: attendance, companion: companion, bus: bus, lodging: lodging, notes: r.notes ? String(r.notes) : "" };
+  var afterParty = null;
+  if (r.afterParty) {
+    afterParty = r.afterParty.wanted && anyPresent ? { wanted: true, persons: r.afterParty.persons } : { wanted: false, persons: 0 };
+  }
+  return {
+    attendance: attendance,
+    companion: companion,
+    bus: bus,
+    lodging: lodging,
+    afterParty: afterParty,
+    notes: r.notes ? String(r.notes) : "",
+  };
 }
 
 /** Data w strefie Europe/Warsaw jako YYYY-MM-DD. */
@@ -355,6 +386,7 @@ function validateInvitationInput(x) {
   if (typeof x.plusOne !== "boolean" || typeof x.bus !== "boolean" || typeof x.lodging !== "boolean") {
     return "Osoba towarzysząca, autobus i nocleg muszą być tak/nie";
   }
+  if (x.afterParty != null && typeof x.afterParty !== "boolean") return "Poprawiny muszą być tak/nie";
   if (x.notes != null && (typeof x.notes !== "string" || x.notes.length > MAX_NOTES)) return "Nieprawidłowe notatki";
   return null;
 }
@@ -366,6 +398,7 @@ function adminCells(input) {
   cells["+1"] = input.plusOne ? "TAK" : "NIE";
   cells["Autobus"] = input.bus ? "TAK" : "NIE";
   cells["Nocleg"] = input.lodging ? "TAK" : "NIE";
+  cells["Poprawiny"] = input.afterParty ? "TAK" : "NIE";
   cells["Notatki"] = safeCell(input.notes);
   return cells;
 }
@@ -385,6 +418,7 @@ function rowToAdminInvitation(row, latest) {
     plusOne: parseFlag(row["+1"]),
     bus: parseFlag(row["Autobus"]),
     lodging: parseFlag(row["Nocleg"]),
+    afterParty: parseFlag(row["Poprawiny"]),
     notes: String(row["Notatki"] == null ? "" : row["Notatki"]),
     response: latest ? latest.response : null,
     respondedAt: latest ? latest.submittedAt : null,
@@ -402,8 +436,158 @@ function columnLetter(index1) {
   return s;
 }
 
+// ---- Etapy strony: dzień wesela, piosenki, plan sali ----
+
+var MAX_SONG = 200;
+var DJ_KEY_LENGTH = 12;
+var HALL_MAX_TABLES = 100;
+var HALL_MAX_SEATS = 30;
+var HALL_TABLE_ID_MAX = 40;
+var HALL_LABEL_MAX = 20;
+var SONG_HEADERS = ["Czas", "Kod", "Od kogo", "Utwór", "Zagrane", "Id"];
+
+/** weddingDate = Script Property WEDDING_DATE (RRRR-MM-DD); zły format lub brak = nigdy. */
+function isWeddingDay(weddingDate, todayIso) {
+  var d = String(weddingDate == null ? "" : weddingDate).trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) && d === todayIso;
+}
+
+/** Link do Spotify Jam: przycięty link, null = pusty (usuń), false = niedozwolony adres. */
+function validJamUrl(s) {
+  if (s == null) return null;
+  if (typeof s !== "string") return false;
+  var u = s.trim();
+  if (!u) return null;
+  return u.length <= 500 && /^https:\/\/(open\.spotify\.com|spotify\.link)(\/[^\s"'<>\\]*)?$/.test(u) ? u : false;
+}
+
+/** Prośba o piosenkę: komunikat błędu albo null. */
+function validateSong(s) {
+  if (!s || typeof s !== "object") return "Nieprawidłowa prośba";
+  if (typeof s.song !== "string" || s.song.trim() === "") return "Wpisz utwór i wykonawcę";
+  if (s.song.trim().length > MAX_SONG) return "Za długi utwór (max. " + MAX_SONG + " znaków)";
+  if (s.from != null && (typeof s.from !== "string" || s.from.trim().length > MAX_NAME)) return "Za długi podpis";
+  return null;
+}
+
+function isNum(n, min, max) {
+  return typeof n === "number" && isFinite(n) && n >= min && n <= max;
+}
+
+function isObj(o) {
+  return !!o && typeof o === "object" && !Array.isArray(o);
+}
+
+/** Plan sali z panelu { hall, assignments, version }: komunikat błędu albo null. */
+function validateHallDoc(doc) {
+  if (!isObj(doc) || !isObj(doc.hall)) return "Nieprawidłowy plan sali";
+  if (!isInt(doc.version, 0, 1e9)) return "Nieprawidłowa wersja planu";
+  var h = doc.hall;
+  if (h.imageId !== null && !(typeof h.imageId === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(h.imageId))) {
+    return "Nieprawidłowy rzut sali";
+  }
+  if (!isNum(h.aspect, 0.1, 10)) return "Nieprawidłowe proporcje rzutu";
+  if (!Array.isArray(h.tables) || h.tables.length > HALL_MAX_TABLES) return "Najwyżej " + HALL_MAX_TABLES + " stołów";
+  var seatsOf = Object.create(null);
+  for (var i = 0; i < h.tables.length; i++) {
+    var t = h.tables[i];
+    if (!isObj(t)) return "Nieprawidłowy stół";
+    if (typeof t.id !== "string" || t.id === "" || t.id.length > HALL_TABLE_ID_MAX || t.id in seatsOf) {
+      return "Nieprawidłowy lub powtórzony identyfikator stołu";
+    }
+    if (typeof t.label !== "string" || t.label.length > HALL_LABEL_MAX) return "Nazwa stołu: najwyżej " + HALL_LABEL_MAX + " znaków";
+    if (t.shape !== "round" && t.shape !== "rect") return "Nieprawidłowy kształt stołu";
+    if (!isNum(t.x, 0, 1) || !isNum(t.y, 0, 1)) return "Stół poza planem";
+    if (!isNum(t.size, 0.01, 0.5)) return "Nieprawidłowy rozmiar stołu";
+    if (typeof t.rotated !== "boolean") return "Nieprawidłowy obrót stołu";
+    if (!isInt(t.seats, 1, HALL_MAX_SEATS)) return "Stół może mieć 1–" + HALL_MAX_SEATS + " krzeseł";
+    seatsOf[t.id] = t.seats;
+  }
+  if (!isObj(doc.assignments)) return "Nieprawidłowe przypisania";
+  var taken = Object.create(null);
+  var keys = Object.keys(doc.assignments);
+  for (var j = 0; j < keys.length; j++) {
+    var a = doc.assignments[keys[j]];
+    if (!/^[A-Z0-9]{1,20}:(p[1-8]|\+1)$/.test(keys[j])) return "Nieprawidłowa osoba w planie: " + keys[j];
+    if (!isObj(a) || typeof a.table !== "string" || !(a.table in seatsOf) || !isInt(a.seat, 0, seatsOf[a.table] - 1)) {
+      return "Krzesło spoza stołu: " + keys[j];
+    }
+    var chair = a.table + "\n" + a.seat;
+    if (taken[chair]) return "Dwie osoby na jednym krześle";
+    taken[chair] = true;
+  }
+  return null;
+}
+
+/** Zapis planu tylko na wersję, którą panel wczytał (inaczej ktoś zapisał w międzyczasie). */
+function hallVersionOk(stored, incoming) {
+  return stored === incoming;
+}
+
+/**
+ * Osoby do posadzenia: wszystkie z zaproszeń (status z aktualnej odpowiedzi; brak odpowiedzi = pending),
+ * osoba towarzysząca `<kod>:+1` tylko z imieniem w aktualnej odpowiedzi.
+ * invitations jak z rowToInvitation; latestByCode: kod -> aktualna odpowiedź RSVP.
+ */
+function seatablePeople(invitations, latestByCode) {
+  var out = [];
+  invitations.forEach(function (inv) {
+    var r = latestByCode[inv.code] || null;
+    inv.people.forEach(function (p) {
+      var a = r && r.attendance ? r.attendance[p.id] : undefined;
+      var status = typeof a !== "boolean" ? "pending" : a ? "yes" : "no";
+      out.push({ key: inv.code + ":" + p.id, code: inv.code, name: p.name, status: status });
+    });
+    var comp = r && inv.plusOne && typeof r.companion === "string" ? r.companion.trim() : "";
+    if (comp) out.push({ key: inv.code + ":+1", code: inv.code, name: comp, status: "yes" });
+  });
+  return out;
+}
+
+/**
+ * DayInfo dla gościa. Pomija odmowy, osierocone `+1` (nie ma ich w people) i przypisania do usuniętych stołów.
+ * Kod osobisty -> mine (tylko jego osoby); kod wydarzenia w dniu wesela -> directory (wszyscy posadzeni).
+ */
+function buildDay(doc, people, o) {
+  var day = { hall: doc ? doc.hall : null, mine: [], directory: null, jamUrl: o.jamUrl || null };
+  if (!doc) return day;
+  var tables = Object.create(null);
+  doc.hall.tables.forEach(function (t) {
+    tables[t.id] = t;
+  });
+  var seated = [];
+  people.forEach(function (p) {
+    var a = p.status !== "no" && Object.prototype.hasOwnProperty.call(doc.assignments, p.key) ? doc.assignments[p.key] : null;
+    var t = a && tables[a.table];
+    if (t && a.seat < t.seats) seated.push({ code: p.code, seat: { name: p.name, table: t.id, tableLabel: t.label, seat: a.seat } });
+  });
+  var pick = function (x) {
+    return x.seat;
+  };
+  if (!o.isEvent) {
+    day.mine = seated
+      .filter(function (x) {
+        return x.code === o.code;
+      })
+      .map(pick);
+  } else if (o.weddingDay) {
+    day.directory = seated.map(pick).sort(function (a, b) {
+      return a.name.localeCompare(b.name, "pl");
+    });
+  }
+  return day;
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
+    isWeddingDay: isWeddingDay,
+    validJamUrl: validJamUrl,
+    validateSong: validateSong,
+    validateHallDoc: validateHallDoc,
+    hallVersionOk: hallVersionOk,
+    seatablePeople: seatablePeople,
+    buildDay: buildDay,
+    SONG_HEADERS: SONG_HEADERS,
     parseFlag: parseFlag,
     generateCode: generateCode,
     rowToInvitation: rowToInvitation,

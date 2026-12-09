@@ -74,7 +74,7 @@ describe("rowToInvitation", () => {
   it("nie zwraca pól spoza Invitation", () => {
     const r = L.rowToInvitation(row, null);
     expect(Object.keys(r).sort()).toEqual(
-      ["bus", "code", "envelopeName", "lodging", "people", "plusOne", "response"],
+      ["afterParty", "bus", "code", "envelopeName", "lodging", "people", "plusOne", "response"],
     );
     expect(JSON.stringify(r)).not.toContain("tajne");
   });
@@ -85,7 +85,7 @@ describe("responseToRow", () => {
   it("buduje wiersz w kolejności kolumn", () => {
     const r = okResp();
     const row = L.responseToRow("ABC2345", r, inv, now);
-    expect(row).toHaveLength(15);
+    expect(row).toHaveLength(17);
     expect(row[0]).toBe(now.toISOString());
     expect(row[1]).toBe("ABC2345");
     expect(row[2]).toBe("Rodzina Kowalskich");
@@ -398,5 +398,163 @@ describe("asciiJson", () => {
     expect(/^[\x00-\x7e]*$/.test(s)).toBe(true);
     expect(JSON.parse(s)).toEqual(v);
     expect(L.asciiJson({ a: "x" })).toBe('{"a":"x"}');
+  });
+});
+
+describe("poprawiny w zaproszeniu i RSVP", () => {
+  const ap = { ...inv, afterParty: true };
+  it("rowToInvitation i rowToAdminInvitation czytają „Poprawiny”", () => {
+    expect(L.rowToInvitation({ Kod: "A", "Osoba 1": "Ala", Poprawiny: "TAK" }, null).afterParty).toBe(true);
+    expect(L.rowToInvitation({ Kod: "A", "Osoba 1": "Ala" }, null).afterParty).toBe(false);
+    expect(L.rowToAdminInvitation({ Kod: "A", Poprawiny: "tak" }, null).afterParty).toBe(true);
+  });
+  it("adminCells zapisuje flagę, validateInvitationInput wymaga tak/nie", () => {
+    const good = { envelopeName: "K", slots: ["Anna", "", "", "", "", "", "", ""], plusOne: false, bus: false, lodging: false, notes: "" };
+    expect(L.adminCells({ ...good, afterParty: true })["Poprawiny"]).toBe("TAK");
+    expect(L.adminCells(good)["Poprawiny"]).toBe("NIE");
+    expect(L.validateInvitationInput({ ...good, afterParty: true })).toBeNull();
+    expect(L.validateInvitationInput({ ...good, afterParty: "TAK" })).toEqual(expect.any(String));
+  });
+  it("validateResponse: poprawiny tylko z flagą, osoby 1…obecni (+ towarzysząca)", () => {
+    const r = { ...okResp(), afterParty: { wanted: true, persons: 2 } };
+    expect(L.validateResponse(r, ap)).toBeNull();
+    expect(L.validateResponse(r, inv)).toEqual(expect.any(String)); // bez flagi
+    expect(L.validateResponse({ ...r, afterParty: { wanted: true, persons: 3 } }, ap)).toEqual(expect.any(String)); // 2 obecnych
+    expect(L.validateResponse({ ...r, afterParty: { wanted: true, persons: 0 } }, ap)).toEqual(expect.any(String));
+    const withComp = { ...r, companion: "Jan", afterParty: { wanted: true, persons: 3 } };
+    expect(L.validateResponse(withComp, { ...ap, plusOne: true })).toBeNull();
+    expect(L.validateResponse({ ...okResp(), afterParty: { wanted: false, persons: 0 } }, inv)).toBeNull();
+    expect(L.validateResponse({ ...okResp(), afterParty: { wanted: "tak" } }, ap)).toEqual(expect.any(String));
+  });
+  it("normalizeResponse i responseToRow: 2 kolumny za JSON", () => {
+    const r = { ...okResp(), afterParty: { wanted: true, persons: 2, evil: 1 } };
+    const n = L.normalizeResponse(r, ap);
+    expect(n.afterParty).toEqual({ wanted: true, persons: 2 });
+    expect(L.normalizeResponse(okResp(), ap).afterParty).toBeNull();
+    const row = L.responseToRow("ABC2345", n, ap, new Date());
+    expect(JSON.parse(row[14]).afterParty.persons).toBe(2);
+    expect(row.slice(15)).toEqual(["TAK", 2]);
+    expect(L.responseToRow("ABC2345", okResp(), inv, new Date()).slice(15)).toEqual(["NIE", ""]);
+  });
+});
+
+describe("dzień wesela, Jam, piosenki", () => {
+  it("isWeddingDay tylko dla równej daty", () => {
+    expect(L.isWeddingDay("2028-08-18", "2028-08-18")).toBe(true);
+    expect(L.isWeddingDay(" 2028-08-18 ", "2028-08-18")).toBe(true);
+    expect(L.isWeddingDay("2028-08-18", "2028-08-19")).toBe(false);
+    expect(L.isWeddingDay("", "2028-08-18")).toBe(false);
+    expect(L.isWeddingDay("18.08.2028", "18.08.2028")).toBe(false);
+  });
+  it("validJamUrl: https na open.spotify.com lub spotify.link", () => {
+    expect(L.validJamUrl("https://open.spotify.com/socialsession/x")).toBe("https://open.spotify.com/socialsession/x");
+    expect(L.validJamUrl(" https://spotify.link/abc ")).toBe("https://spotify.link/abc");
+    expect(L.validJamUrl("")).toBeNull();
+    expect(L.validJamUrl(null)).toBeNull();
+    expect(L.validJamUrl("http://open.spotify.com/x")).toBe(false);
+    expect(L.validJamUrl("https://evil.com")).toBe(false);
+    expect(L.validJamUrl("https://open.spotify.com.evil.com/x")).toBe(false);
+    expect(L.validJamUrl("https://open.spotify.com@evil.com/x")).toBe(false);
+    expect(L.validJamUrl(42)).toBe(false);
+  });
+  it("validateSong: utwór 1–200 znaków po trim, od kogo ≤ 100", () => {
+    expect(L.validateSong({ song: "Dancing Queen — ABBA", from: "Ala" })).toBeNull();
+    expect(L.validateSong({ song: "x".repeat(200), from: "" })).toBeNull();
+    expect(L.validateSong({ song: "  ", from: "" })).toEqual(expect.any(String));
+    expect(L.validateSong({ song: "x".repeat(201), from: "" })).toEqual(expect.any(String));
+    expect(L.validateSong({ song: "x", from: "a".repeat(101) })).toEqual(expect.any(String));
+    expect(L.validateSong({ song: 5 })).toEqual(expect.any(String));
+  });
+});
+
+describe("plan sali", () => {
+  const table = (o: Record<string, unknown> = {}) => ({ id: "t1", label: "1", shape: "round", x: 0.5, y: 0.5, size: 0.1, rotated: false, seats: 8, ...o });
+  const doc = (o: Record<string, unknown> = {}) => ({
+    hall: { imageId: null, aspect: 1.5, tables: [table(), table({ id: "t2", label: "2", shape: "rect", seats: 10 })] },
+    assignments: { "ABC2345:p1": { table: "t1", seat: 0 }, "ABC2345:+1": { table: "t1", seat: 1 } },
+    version: 3,
+    ...o,
+  });
+  it("validateHallDoc przyjmuje poprawny plan", () => expect(L.validateHallDoc(doc())).toBeNull());
+  it("validateHallDoc odrzuca dwa klucze na tym samym krześle i krzesło 8 przy seats: 8", () => {
+    expect(L.validateHallDoc(doc({ assignments: { "A:p1": { table: "t1", seat: 0 }, "A:p2": { table: "t1", seat: 0 } } }))).toEqual(expect.any(String));
+    expect(L.validateHallDoc(doc({ assignments: { "A:p1": { table: "t1", seat: 8 } } }))).toEqual(expect.any(String));
+    expect(L.validateHallDoc(doc({ assignments: { "A:p1": { table: "t9", seat: 0 } } }))).toEqual(expect.any(String));
+    expect(L.validateHallDoc(doc({ assignments: { "A:p9": { table: "t1", seat: 0 } } }))).toEqual(expect.any(String));
+  });
+  it("validateHallDoc pilnuje stołów", () => {
+    const bad = (t: Record<string, unknown>) => L.validateHallDoc(doc({ hall: { imageId: null, aspect: 1, tables: [table(t)] }, assignments: {} }));
+    expect(bad({})).toBeNull();
+    expect(bad({ seats: 0 })).toEqual(expect.any(String));
+    expect(bad({ seats: 31 })).toEqual(expect.any(String));
+    expect(bad({ x: 1.1 })).toEqual(expect.any(String));
+    expect(bad({ y: -0.1 })).toEqual(expect.any(String));
+    expect(bad({ size: 0.6 })).toEqual(expect.any(String));
+    expect(bad({ size: 0.001 })).toEqual(expect.any(String));
+    expect(bad({ id: "x".repeat(41) })).toEqual(expect.any(String));
+    expect(bad({ label: "x".repeat(21) })).toEqual(expect.any(String));
+    expect(bad({ shape: "oval" })).toEqual(expect.any(String));
+    expect(bad({ rotated: "nie" })).toEqual(expect.any(String));
+    expect(L.validateHallDoc(doc({ hall: { imageId: null, aspect: 1, tables: [table(), table()] }, assignments: {} }))).toEqual(expect.any(String));
+    const many = Array.from({ length: 101 }, (_, i) => table({ id: "t" + i }));
+    expect(L.validateHallDoc(doc({ hall: { imageId: null, aspect: 1, tables: many }, assignments: {} }))).toEqual(expect.any(String));
+    expect(L.validateHallDoc(doc({ hall: { imageId: "<x>", aspect: 1, tables: [] }, assignments: {} }))).toEqual(expect.any(String));
+    expect(L.validateHallDoc(doc({ hall: { imageId: "abc_-1", aspect: 0, tables: [] }, assignments: {} }))).toEqual(expect.any(String));
+    expect(L.validateHallDoc(doc({ version: "3" }))).toEqual(expect.any(String));
+    expect(L.validateHallDoc(null)).toEqual(expect.any(String));
+  });
+  it("hallVersionOk tylko dla tej samej wersji", () => {
+    expect(L.hallVersionOk(3, 3)).toBe(true);
+    expect(L.hallVersionOk(3, 2)).toBe(false);
+    expect(L.hallVersionOk(3, 4)).toBe(false);
+  });
+
+  const invs = [
+    { code: "AAA", people: [{ id: "p1", name: "Łukasz Nowak" }, { id: "p3", name: "Ola Nowak" }], plusOne: true },
+    { code: "BBB", people: [{ id: "p1", name: "Anna Kowalska" }], plusOne: true },
+    { code: "CCC", people: [{ id: "p1", name: "Zenon Bez" }], plusOne: false },
+  ];
+  const latest = {
+    AAA: { attendance: { p1: true, p3: false }, companion: "Ewa" },
+    BBB: { attendance: { p1: true }, companion: null },
+  };
+  it("seatablePeople: statusy, +1 tylko z imieniem w odpowiedzi", () => {
+    expect(L.seatablePeople(invs, latest)).toEqual([
+      { key: "AAA:p1", code: "AAA", name: "Łukasz Nowak", status: "yes" },
+      { key: "AAA:p3", code: "AAA", name: "Ola Nowak", status: "no" },
+      { key: "AAA:+1", code: "AAA", name: "Ewa", status: "yes" },
+      { key: "BBB:p1", code: "BBB", name: "Anna Kowalska", status: "yes" },
+      { key: "CCC:p1", code: "CCC", name: "Zenon Bez", status: "pending" },
+    ]);
+  });
+  it("buildDay: kod osobisty → mine bez odmów i osieroconych +1, directory null", () => {
+    const hall = { imageId: null, aspect: 1, tables: [{ ...table(), label: "Stół 5" }] };
+    const d = {
+      hall,
+      assignments: { "AAA:p1": { table: "t1", seat: 2 }, "AAA:p3": { table: "t1", seat: 3 }, "BBB:+1": { table: "t1", seat: 4 }, "BBB:p1": { table: "t1", seat: 5 } },
+      version: 1,
+    };
+    const people = L.seatablePeople(invs, latest);
+    const mine = L.buildDay(d, people, { code: "AAA", isEvent: false, weddingDay: true, jamUrl: "https://spotify.link/x" });
+    expect(mine).toEqual({ hall, mine: [{ name: "Łukasz Nowak", table: "t1", tableLabel: "Stół 5", seat: 2 }], directory: null, jamUrl: "https://spotify.link/x" });
+    const other = L.buildDay(d, people, { code: "BBB", isEvent: false, weddingDay: true, jamUrl: null });
+    expect(other.mine.map((s: any) => s.name)).toEqual(["Anna Kowalska"]); // BBB:+1 bez imienia — pomijane
+  });
+  it("buildDay: kod wydarzenia → directory tylko w dniu wesela, posortowane po polsku", () => {
+    const d = {
+      hall: { imageId: null, aspect: 1, tables: [table()] },
+      assignments: { "AAA:p1": { table: "t1", seat: 0 }, "AAA:+1": { table: "t1", seat: 1 }, "BBB:p1": { table: "t1", seat: 2 }, "CCC:p1": { table: "t1", seat: 3 } },
+      version: 1,
+    };
+    const people = L.seatablePeople(invs, latest);
+    const ev = L.buildDay(d, people, { code: "WESELE28", isEvent: true, weddingDay: true, jamUrl: null });
+    expect(ev.mine).toEqual([]);
+    expect(ev.directory.map((s: any) => s.name)).toEqual(["Anna Kowalska", "Ewa", "Łukasz Nowak", "Zenon Bez"]);
+    expect(L.buildDay(d, people, { code: "WESELE28", isEvent: true, weddingDay: false, jamUrl: null }).directory).toBeNull();
+  });
+  it("buildDay: brak planu → hall null, puste listy; przypisanie do usuniętego stołu pomijane", () => {
+    expect(L.buildDay(null, [], { code: "AAA", isEvent: false, weddingDay: true, jamUrl: null })).toEqual({ hall: null, mine: [], directory: null, jamUrl: null });
+    const d = { hall: { imageId: null, aspect: 1, tables: [] }, assignments: { "AAA:p1": { table: "t1", seat: 0 } }, version: 1 };
+    expect(L.buildDay(d, L.seatablePeople(invs, latest), { code: "AAA", isEvent: false, weddingDay: true, jamUrl: null }).mine).toEqual([]);
   });
 });

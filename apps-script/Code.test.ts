@@ -20,11 +20,15 @@ function setup(props: Record<string, string> = {}) {
     getRange: (r: number, c: number, n = 1, w = 1) => ({
       getValues: () => ((reads[name] = (reads[name] ?? 0) + 1), rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + w))),
       setValues: (v: Row[]) => v.forEach((x, i) => x.forEach((y, j) => (rows[r - 1 + i][c - 1 + j] = y))),
+      getValue: () => rows[r - 1]?.[c - 1] ?? "", // tylko A1 planu sali
+      setValue: (v: unknown) => void ((rows[r - 1] ??= [])[c - 1] = v),
     }),
     appendRow: (x: Row) => void rows.push(x),
   });
   /** Zakładka „Zdjęcia” powstaje dopiero przy pierwszym zdjęciu (insertSheet) albo z menu. */
-  const sheets: { photos: Row[] | null } = { photos: null };
+  const sheets: { photos: Row[] | null; tabs: Record<string, Row[]> } = { photos: null, tabs: {} };
+  const dates = { today: "2028-01-01" };
+  const folders: any[] = [];
   const drive: any[] = [];
   const cache = new Map<string, string>();
   const expiry = new Map<string, number>();
@@ -46,9 +50,10 @@ function setup(props: Record<string, string> = {}) {
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ({
         getSheetByName: (n: string) =>
-          n === "Zaproszenia" ? mkSheet(inv, n) : n === "Odpowiedzi" ? mkSheet(resp, n) : n === "Zdjęcia" && sheets.photos ? mkSheet(sheets.photos, n) : null,
+          n === "Zaproszenia" ? mkSheet(inv, n) : n === "Odpowiedzi" ? mkSheet(resp, n) : n === "Zdjęcia" && sheets.photos ? mkSheet(sheets.photos, n)
+            : sheets.tabs[n] ? mkSheet(sheets.tabs[n], n) : null,
         insertSheet: (n: string) => {
-          if (n !== "Zdjęcia") throw new Error("nieoczekiwana zakładka " + n);
+          if (n !== "Zdjęcia") return mkSheet((sheets.tabs[n] = []), n);
           sheets.photos = [];
           return mkSheet(sheets.photos, n);
         },
@@ -71,7 +76,7 @@ function setup(props: Record<string, string> = {}) {
       computeDigest: (_a: string, s: string) => Array.from(createHash("sha256").update(s, "utf8").digest()).map((x) => (x > 127 ? x - 256 : x)),
       computeHmacSha256Signature: (m: string, k: string) => Array.from(createHmac("sha256", k).update(m, "utf8").digest()).map((x) => (x > 127 ? x - 256 : x)),
       getUuid: () => randomUUID(),
-      formatDate: () => "2028-01-01", base64Decode: (b: string) => Array.from(Buffer.from(b, "base64")).map((x) => (x > 127 ? x - 256 : x)), newBlob: (bytes: number[], mime: string, name: string) => ({ bytes, mime, name }) },
+      formatDate: () => dates.today, base64Decode: (b: string) => Array.from(Buffer.from(b, "base64")).map((x) => (x > 127 ? x - 256 : x)), newBlob: (bytes: number[], mime: string, name: string) => ({ bytes, mime, name }) },
     DriveApp: {
       Access: { ANYONE_WITH_LINK: "LINK" }, Permission: { VIEW: "VIEW" },
       getFileById: (id: string) => {
@@ -90,17 +95,25 @@ function setup(props: Record<string, string> = {}) {
               trashed: false, isTrashed() { return this.trashed; }, setTrashed(b: boolean) { this.trashed = b; } };
             drive.push(f); return f;
           },
+          getFoldersByName: (n: string) => { const m = folders.filter((x) => x.name === n); let i = 0; return { hasNext: () => i < m.length, next: () => m[i++] }; },
+          createFolder: (n: string) => {
+            const sub: any = { name: n, files: [] as any[], createFile: (blob: any) => {
+              const f: any = { id: "h" + (sub.files.length + 1), blob, sharing: null, getId() { return this.id; }, setSharing(a: string, p: string) { this.sharing = [a, p]; } };
+              sub.files.push(f); return f;
+            } };
+            folders.push(sub); return sub;
+          },
         };
       },
     },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k: string) => props[k] ?? null, setProperty: (k: string, v: string) => void (props[k] = v) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k: string) => props[k] ?? null, setProperty: (k: string, v: string) => void (props[k] = v), deleteProperty: (k: string) => void delete props[k] }) },
   };
   const src = ["Logic.js", "Code.js"].map((f) => readFileSync(resolve(process.cwd(), "apps-script", f), "utf8")).join("\n");
   runInNewContext(src, sandbox);
   sandbox.nowMs_ = () => clock.now;
   const get = (p: Record<string, string>) => JSON.parse(sandbox.doGet({ parameter: p }).s);
   const post = (b: unknown) => JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify(b) } }).s);
-  return { get, post, resp, drive, inv, props, sandbox, cache, clock, driveListings, sheets, reads };
+  return { get, post, resp, drive, inv, props, sandbox, cache, clock, driveListings, sheets, reads, dates, folders };
 }
 
 const answer = (yes = true) => ({
@@ -618,5 +631,201 @@ describe("panel administratora", () => {
     expect(t.adm("delete", { code: "ABC2345" }).error).toBe("unauthorized");
     expect(t.adm("save", { invitation: input() }).error).toBe("unauthorized");
     expect(t.adm("history", { code: "ABC2345" }).error).toBe("unauthorized");
+  });
+
+  const hallDoc = (version: number, assignments: Record<string, unknown> = {}) => ({
+    hall: { imageId: null, aspect: 1.5, tables: [{ id: "t1", label: "1", shape: "round", x: 0.5, y: 0.5, size: 0.1, rotated: false, seats: 8 }] },
+    assignments,
+    version,
+  });
+  it("nowe operacje bez tokenu -> unauthorized", () => {
+    const t = mk();
+    for (const op of ["hallGet", "hallSave", "hallImage", "settingsGet", "settingsSave"]) expect(t.adm(op).error).toBe("unauthorized");
+    expect(t.props.DJ_KEY).toBeUndefined();
+  });
+  it("plan sali: pusty = wersja 0; zapis podbija wersję; stara wersja -> conflict, nic nie ginie", () => {
+    const t = mk();
+    const token = t.login();
+    expect(t.adm("hallGet", { token }).doc).toEqual({ hall: { imageId: null, aspect: 1.5, tables: [] }, assignments: {}, version: 0 });
+    const a = t.adm("hallSave", { token, doc: hallDoc(0, { "ABC2345:p1": { table: "t1", seat: 0 } }) });
+    expect(a.ok).toBe(true);
+    expect(a.doc.version).toBe(1);
+    expect(JSON.parse(t.sheets.tabs["Plan sali"][0][0] as string).version).toBe(1);
+    // drugi telefon zapisuje na starej wersji
+    expect(t.adm("hallSave", { token, doc: hallDoc(0) })).toEqual({ ok: false, error: "conflict" });
+    const now = t.adm("hallGet", { token }).doc;
+    expect(now.version).toBe(1);
+    expect(now.assignments).toEqual({ "ABC2345:p1": { table: "t1", seat: 0 } });
+    expect(t.adm("hallSave", { token, doc: hallDoc(1) }).doc.version).toBe(2);
+  });
+  it("plan sali: zły dokument -> invalid z komunikatem", () => {
+    const t = mk();
+    const r = t.adm("hallSave", { token: t.login(), doc: hallDoc(0, { "A:p1": { table: "t1", seat: 8 } }) });
+    expect(r.error).toBe("invalid");
+    expect(typeof r.message).toBe("string");
+    expect(t.sheets.tabs["Plan sali"]).toBeUndefined();
+  });
+  it("zapis planu unieważnia odpowiedź dnia w cache (kod wydarzenia)", () => {
+    const t = mk({ WEDDING_DATE: "2028-08-18" });
+    t.dates.today = "2028-08-18";
+    const token = t.login();
+    t.adm("hallSave", { token, doc: hallDoc(0) });
+    expect(t.get({ action: "day", code: "WESELE28" }).day.directory).toEqual([]);
+    t.adm("hallSave", { token, doc: hallDoc(1, { "ABC2345:p1": { table: "t1", seat: 4 } }) });
+    expect(t.get({ action: "day", code: "WESELE28" }).day.directory).toEqual([{ name: "Anna", table: "t1", tableLabel: "1", seat: 4 }]);
+  });
+  it("rzut sali: JPEG w podfolderze „Plan sali” folderu zdjęć, udostępniony; zły plik -> server", () => {
+    const t = mk({ PHOTOS_FOLDER_ID: "FOLDER" });
+    const token = t.login();
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
+    const r = t.adm("hallImage", { token, base64: jpeg, mime: "image/jpeg" });
+    expect(r).toEqual({ ok: true, imageId: "h1" });
+    expect(t.adm("hallImage", { token, base64: jpeg, mime: "image/jpeg" }).imageId).toBe("h2");
+    expect(t.folders.map((f: any) => f.name)).toEqual(["Plan sali"]); // podfolder raz, nie w galerii
+    expect(t.folders[0].files[0].sharing).toEqual(["LINK", "VIEW"]);
+    expect(t.drive).toHaveLength(0);
+    expect(t.adm("hallImage", { token, base64: Buffer.from("nie jpeg").toString("base64") }).error).toBe("server");
+    expect(mk().adm("hallImage", { token: t.login(), base64: jpeg }).error).toBe("server"); // brak PHOTOS_FOLDER_ID
+  });
+  it("ustawienia: DJ_KEY tworzony raz (12 znaków z alfabetu kodów), weddingDateSet, Jam z walidacją", () => {
+    const t = mk();
+    const token = t.login();
+    const a = t.adm("settingsGet", { token }).settings;
+    expect(a.djKey).toMatch(/^[A-HJ-NP-Z2-9]{12}$/);
+    expect(a).toEqual({ jamUrl: null, djKey: a.djKey, weddingDateSet: false });
+    expect(t.adm("settingsGet", { token }).settings.djKey).toBe(a.djKey);
+    expect(t.props.DJ_KEY).toBe(a.djKey);
+    t.props.WEDDING_DATE = "2028-08-18";
+    expect(t.adm("settingsGet", { token }).settings.weddingDateSet).toBe(true);
+    const s = t.adm("settingsSave", { token, jamUrl: " https://open.spotify.com/socialsession/abc " });
+    expect(s.settings.jamUrl).toBe("https://open.spotify.com/socialsession/abc");
+    expect(t.props.JAM_URL).toBe("https://open.spotify.com/socialsession/abc");
+    const bad = t.adm("settingsSave", { token, jamUrl: "https://evil.com/x" });
+    expect(bad.error).toBe("invalid");
+    expect(t.props.JAM_URL).toBe("https://open.spotify.com/socialsession/abc");
+    expect(t.adm("settingsSave", { token, jamUrl: null }).settings.jamUrl).toBeNull();
+    expect(t.props.JAM_URL).toBeUndefined();
+  });
+  it("flaga Poprawiny: zapis w kolumnie dopisanej na końcu, odczyt w list", () => {
+    const t = mk();
+    const token = t.login();
+    const r = t.adm("save", { token, invitation: input({ code: "ABC2345", slots: ["Anna", "Tomek", "", "", "", "", "", ""], afterParty: true }) });
+    expect(r.invitation.afterParty).toBe(true);
+    expect(t.inv[0].slice(0, 16)).toEqual(["Kod", "Na kopercie", "Osoba 1", "Osoba 2", "Osoba 3", "Osoba 4", "Osoba 5", "Osoba 6", "Osoba 7", "Osoba 8", "+1", "Autobus", "Nocleg", "Link", "Notatki", "Usunięte"]);
+    expect(t.inv[0][16]).toBe("Poprawiny");
+    expect(t.inv[1][16]).toBe("TAK");
+    expect(t.adm("list", { token }).invitations[0].afterParty).toBe(true);
+    expect(t.get({ action: "invitation", code: "ABC2345" }).invitation.afterParty).toBe(true);
+  });
+});
+
+describe("etapy: dzień wesela, piosenki, DJ", () => {
+  const props = { EVENT_CODE: "WESELE28", WEDDING_DATE: "2028-08-18", JAM_URL: "https://spotify.link/jam", DJ_KEY: "DJKEY2345678" };
+  const hall = { imageId: null, aspect: 1, tables: [{ id: "t1", label: "Stół 5", shape: "round", x: 0.5, y: 0.5, size: 0.1, rotated: false, seats: 8 }] };
+  const plan = (t: ReturnType<typeof setup>, assignments: Record<string, unknown>) =>
+    (t.sheets.tabs["Plan sali"] = [[JSON.stringify({ hall, assignments, version: 1 })]]);
+  const seats = { "ABC2345:p1": { table: "t1", seat: 2 }, "ABC2345:p2": { table: "t1", seat: 3 } };
+  const song = (code: string, s = "Dancing Queen — ABBA", from = "Anna") => ({ action: "song", code, song: s, from });
+
+  it("day: kod osobisty -> własne miejsca bez odmów, bez directory, z Jamem — także przed dniem wesela", () => {
+    const t = setup(props);
+    plan(t, seats);
+    t.post({ action: "rsvp", code: "ABC2345", response: answer(true) }); // Tomek odmówił
+    expect(t.get({ action: "day", code: "abc2345" })).toEqual({
+      ok: true,
+      day: { hall, mine: [{ name: "Anna", table: "t1", tableLabel: "Stół 5", seat: 2 }], directory: null, jamUrl: "https://spotify.link/jam" },
+    });
+  });
+  it("day: obcy i usunięty kod -> forbidden; brak planu -> hall null", () => {
+    const t = setup(props);
+    expect(t.get({ action: "day", code: "ZZZZZZZ" })).toEqual({ ok: false, error: "forbidden" });
+    expect(t.get({ action: "day", code: "DEL9999" })).toEqual({ ok: false, error: "forbidden" });
+    expect(t.get({ action: "day", code: "ABC2345" }).day).toEqual({ hall: null, mine: [], directory: null, jamUrl: "https://spotify.link/jam" });
+  });
+  it("day: kod wydarzenia -> directory tylko w dniu wesela (dzień w Warszawie), bez WEDDING_DATE nigdy", () => {
+    const t = setup(props);
+    plan(t, seats);
+    t.dates.today = "2028-08-17";
+    expect(t.get({ action: "day", code: "wesele28" }).day).toEqual({ hall, mine: [], directory: null, jamUrl: "https://spotify.link/jam" });
+    t.dates.today = "2028-08-18";
+    expect(t.get({ action: "day", code: "WESELE28" }).day.directory.map((s: any) => s.name)).toEqual(["Anna", "Tomek"]);
+    const n = setup({ EVENT_CODE: "WESELE28" });
+    plan(n, seats);
+    n.dates.today = "2028-08-18";
+    expect(n.get({ action: "day", code: "WESELE28" }).day.directory).toBeNull();
+  });
+  it("day: odpowiedź kodu wydarzenia z cache 60 s (bez czytania arkusza)", () => {
+    const t = setup(props);
+    plan(t, seats);
+    t.dates.today = "2028-08-18";
+    t.get({ action: "day", code: "WESELE28" });
+    for (const k of Object.keys(t.reads)) delete t.reads[k];
+    for (let i = 0; i < 50; i++) expect(t.get({ action: "day", code: "WESELE28" }).ok).toBe(true);
+    expect(Object.values(t.reads).reduce((a, b) => a + b, 0)).toBe(0);
+    t.clock.now += 61_000;
+    t.get({ action: "day", code: "WESELE28" });
+    expect(t.reads["Zaproszenia"]).toBe(1);
+  });
+  it("song: tylko w dniu wesela; zapis w zakładce „Piosenki” z safeCell", () => {
+    const t = setup(props);
+    expect(t.post(song("ABC2345"))).toEqual({ ok: false, error: "forbidden" });
+    t.dates.today = "2028-08-18";
+    expect(t.post(song("abc2345", "=HACK()", "@Ala"))).toEqual({ ok: true });
+    expect(t.post(song("WESELE28", "Sweet Caroline", ""))).toEqual({ ok: true });
+    const rows = t.sheets.tabs["Piosenki"];
+    expect(rows[0]).toEqual(["Czas", "Kod", "Od kogo", "Utwór", "Zagrane", "Id"]);
+    expect(rows[1].slice(1, 5)).toEqual(["ABC2345", "'@Ala", "'=HACK()", ""]);
+    expect(rows[2].slice(1, 5)).toEqual(["WESELE28", "", "Sweet Caroline", ""]);
+    expect(rows[1][5]).not.toBe(rows[2][5]);
+    const n = setup({ EVENT_CODE: "WESELE28" }); // brak WEDDING_DATE
+    n.dates.today = "2028-08-18";
+    expect(n.post(song("ABC2345"))).toEqual({ ok: false, error: "forbidden" });
+  });
+  it("song: obcy kod -> forbidden, pusty lub za długi utwór -> server", () => {
+    const t = setup(props);
+    t.dates.today = "2028-08-18";
+    expect(t.post(song("ZZZZZZZ"))).toEqual({ ok: false, error: "forbidden" });
+    expect(t.post(song("ABC2345", "  ")).error).toBe("server");
+    expect(t.post(song("ABC2345", "x".repeat(201))).error).toBe("server");
+    expect(t.sheets.tabs["Piosenki"]).toBeUndefined();
+  });
+  it("song: limit 20 na kod osobisty i 300 na kod wydarzenia w 10 min", () => {
+    const t = setup(props);
+    t.dates.today = "2028-08-18";
+    for (let i = 0; i < 20; i++) expect(t.post(song("ABC2345")).ok).toBe(true);
+    expect(t.post(song("ABC2345")).error).toBe("rate_limited");
+    for (let i = 0; i < 300; i++) expect(t.post(song("WESELE28")).ok).toBe(true);
+    expect(t.post(song("WESELE28")).error).toBe("rate_limited");
+  });
+  it("dj: zły lub brak klucza -> forbidden; list i mark", () => {
+    const t = setup(props);
+    t.dates.today = "2028-08-18";
+    t.post(song("ABC2345", "Pierwsza"));
+    t.post(song("WESELE28", "Druga", "Stół 3"));
+    expect(t.post({ action: "dj", op: "list", key: "ZLYKLUCZ1234" })).toEqual({ ok: false, error: "forbidden" });
+    expect(setup({}).post({ action: "dj", op: "list", key: "" })).toEqual({ ok: false, error: "forbidden" });
+    const list = t.post({ action: "dj", op: "list", key: "djkey2345678" });
+    expect(list.ok).toBe(true);
+    expect(list.songs.map((s: any) => [s.song, s.from, s.played])).toEqual([["Pierwsza", "Anna", false], ["Druga", "Stół 3", false]]);
+    expect(new Date(list.songs[0].createdAt).toISOString()).toBe(list.songs[0].createdAt);
+    const id = list.songs[1].id;
+    expect(t.post({ action: "dj", op: "mark", key: "DJKEY2345678", id, played: true })).toEqual({ ok: true });
+    expect(t.post({ action: "dj", op: "list", key: "DJKEY2345678" }).songs[1].played).toBe(true);
+    expect(t.post({ action: "dj", op: "mark", key: "DJKEY2345678", id, played: false })).toEqual({ ok: true });
+    expect(t.post({ action: "dj", op: "list", key: "DJKEY2345678" }).songs[1].played).toBe(false);
+    expect(t.post({ action: "dj", op: "mark", key: "DJKEY2345678", id: "brak", played: true }).error).toBe("not_found");
+  });
+  it("rsvp z poprawinami: 2 kolumny za JSON, Aktualna i JSON na swoich miejscach", () => {
+    const t = setup(props);
+    t.inv[0].push("Poprawiny");
+    t.inv[1].push("TAK");
+    const r = { ...answer(true), afterParty: { wanted: true, persons: 1 } };
+    expect(t.post({ action: "rsvp", code: "ABC2345", response: r }).ok).toBe(true);
+    const row = t.resp[1];
+    expect(row).toHaveLength(17);
+    expect(row[13]).toBe("TAK");
+    expect(JSON.parse(row[14] as string).afterParty).toEqual({ wanted: true, persons: 1 });
+    expect(row.slice(15)).toEqual(["TAK", 1]);
+    expect(t.get({ action: "invitation", code: "ABC2345" }).invitation.response.afterParty.persons).toBe(1);
   });
 });

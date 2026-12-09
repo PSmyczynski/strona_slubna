@@ -12,6 +12,9 @@
  * inaczej forbidden; brak PHOTOS_FOLDER_ID / błąd Dysku / zły plik lub >4 MB -> server; limit 60 na kod / 10 min
  * (kod wydarzenia: 300) -> rate_limited. Ten sam uploadId przez godzinę zwraca to samo zdjęcie (ponowienie bez duplikatu).
  * deleteToken = HMAC(id) — tylko urządzenie, które wysłało zdjęcie, może je usunąć.
+ *   GET  ?action=day&code=X                 -> { ok:true, day:DayInfo }  (kod osobisty lub EVENT_CODE, inaczej forbidden)
+ *   POST {action:"song", code, song, from}  -> { ok:true }  (tylko w dniu WEDDING_DATE, inaczej forbidden)
+ *   POST {action:"dj", op:"list"|"mark", key, id?, played?} -> { ok:true, songs? }  (key = DJ_KEY, inaczej forbidden)
  * Panel: POST {action:"admin", op, token?...} — patrz sekcja „Panel administratora” niżej.
  * Błędy: not_found | deadline | forbidden | rate_limited | server
  */
@@ -121,6 +124,7 @@ function doGet(e) {
     var code = normalizeCode_(p.code);
     if (!code) return fail_("not_found");
     if (p.action === "photos") return handlePhotoList_(code);
+    if (p.action === "day") return handleDay_(code);
     if (!checkRate_(code)) return fail_("rate_limited");
 
     if (p.action === "invitation") {
@@ -143,8 +147,10 @@ function doPost(e) {
       return fail_("server", "Nieprawidłowe dane");
     }
     if (body && body.action === "admin") return handleAdmin_(body);
+    if (body && body.action === "dj") return handleDj_(body);
     var code = normalizeCode_(body && body.code);
     if (!code) return fail_("not_found");
+    if (body.action === "song") return handleSong_(code, body);
     if (body.action === "photo") return handlePhotoUpload_(code, body);
     if (body.action === "photoDelete") return handlePhotoDelete_(code, body);
     if (!checkRate_(code)) return fail_("rate_limited");
@@ -250,23 +256,28 @@ function photoFolder_() {
   }
 }
 
-/** Zakładka „Zdjęcia”; z create = true tworzy ją z nagłówkiem (pod blokadą — dwie pierwsze wysyłki naraz). */
-function photoSheet_(create) {
+/** Zakładka z nagłówkiem; z create = true tworzy ją (pod blokadą — dwa pierwsze zapisy naraz). */
+function tab_(name, headers, create) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(SHEET_PHOTOS);
+  var sheet = ss.getSheetByName(name);
   if (sheet || !create) return sheet;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return null;
   try {
-    sheet = ss.getSheetByName(SHEET_PHOTOS);
+    sheet = ss.getSheetByName(name);
     if (!sheet) {
-      sheet = ss.insertSheet(SHEET_PHOTOS);
-      sheet.appendRow(PHOTO_HEADERS);
+      sheet = ss.insertSheet(name);
+      sheet.appendRow(headers);
     }
     return sheet;
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Zakładka „Zdjęcia”; z create = true tworzy ją z nagłówkiem. */
+function photoSheet_(create) {
+  return tab_(SHEET_PHOTOS, PHOTO_HEADERS, create);
 }
 
 /** Wiersze zakładki „Zdjęcia” bez nagłówka. */
@@ -313,23 +324,30 @@ function invalidatePhotoList_() {
   CacheService.getScriptCache().remove(photoListCacheKey_());
 }
 
-/** Sekret tokenów usuwania zdjęć — tworzony raz, przy pierwszym zdjęciu (pod blokadą). */
-function photoSecret_() {
+/** Właściwość skryptu tworzona raz, przy pierwszym użyciu (pod blokadą): make() daje wartość. */
+function propOnce_(name, make) {
   var props = PropertiesService.getScriptProperties();
-  var s = props.getProperty("PHOTO_TOKEN_SECRET");
+  var s = props.getProperty(name);
   if (s) return s;
   var lock = LockService.getScriptLock();
   var locked = lock.tryLock(10000);
   try {
-    s = props.getProperty("PHOTO_TOKEN_SECRET");
+    s = props.getProperty(name);
     if (!s) {
-      s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "").toLowerCase();
-      props.setProperty("PHOTO_TOKEN_SECRET", s);
+      s = make();
+      props.setProperty(name, s);
     }
     return s;
   } finally {
     if (locked) lock.releaseLock();
   }
+}
+
+/** Sekret tokenów usuwania zdjęć — tworzony raz, przy pierwszym zdjęciu. */
+function photoSecret_() {
+  return propOnce_("PHOTO_TOKEN_SECRET", function () {
+    return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "").toLowerCase();
+  });
 }
 
 function photoDeleteToken_(id) {
@@ -346,6 +364,22 @@ function handlePhotoList_(code) {
     writePhotoListCache_(photos);
   }
   return jsonOut_({ ok: true, photos: photos });
+}
+
+/** Bajty JPEG-a z base64 (≤ 4 MB po zakodowaniu) albo null. */
+function decodeJpeg_(b64) {
+  if (typeof b64 !== "string" || !b64 || b64.length > MAX_PHOTO_BASE64) return null;
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(b64);
+  } catch (err) {
+    return null;
+  }
+  // sygnatura JPEG: FF D8 FF (bajty w Apps Script są ze znakiem)
+  if (!bytes || bytes.length < 4 || (bytes[0] & 255) !== 0xff || (bytes[1] & 255) !== 0xd8 || (bytes[2] & 255) !== 0xff) {
+    return null;
+  }
+  return bytes;
 }
 
 function handlePhotoUpload_(code, body) {
@@ -366,19 +400,9 @@ function handlePhotoUpload_(code, body) {
   if (!photoRate_(code, "rlp_", ctx.isEvent)) return fail_("rate_limited");
   var folder = photoFolder_();
   if (!folder) return fail_("server");
-  var b64 = body.base64;
-  if (typeof b64 !== "string" || !b64 || b64.length > MAX_PHOTO_BASE64) return fail_("server", "Nieprawidłowe zdjęcie");
   if (body.mime !== "image/jpeg") return fail_("server", "Tylko JPEG");
-  var bytes;
-  try {
-    bytes = Utilities.base64Decode(b64);
-  } catch (err) {
-    return fail_("server", "Nieprawidłowe zdjęcie");
-  }
-  // sygnatura JPEG: FF D8 FF (bajty w Apps Script są ze znakiem)
-  if (!bytes || bytes.length < 4 || (bytes[0] & 255) !== 0xff || (bytes[1] & 255) !== 0xd8 || (bytes[2] & 255) !== 0xff) {
-    return fail_("server", "Nieprawidłowe zdjęcie");
-  }
+  var bytes = decodeJpeg_(body.base64);
+  if (!bytes) return fail_("server", "Nieprawidłowe zdjęcie");
   var author = String(body.author == null ? "" : body.author).trim().slice(0, 100);
   if (!author && ctx.inv) author = ctx.inv.envelopeName;
   var now = new Date();
@@ -510,6 +534,16 @@ function handleAdmin_(body) {
       return adminDelete_(normalizeCode_(body.code));
     case "history":
       return adminHistory_(normalizeCode_(body.code));
+    case "hallGet":
+      return jsonOut_({ ok: true, doc: readHallDoc_() || { hall: { imageId: null, aspect: 1.5, tables: [] }, assignments: {}, version: 0 } });
+    case "hallSave":
+      return adminHallSave_(body.doc);
+    case "hallImage":
+      return adminHallImage_(body.base64);
+    case "settingsGet":
+      return jsonOut_({ ok: true, settings: settings_() });
+    case "settingsSave":
+      return adminSettingsSave_(body.jamUrl);
   }
   return fail_("invalid", "Nieznana operacja");
 }
@@ -741,4 +775,189 @@ function adminHistory_(code) {
     })
     .reverse();
   return jsonOut_({ ok: true, responses: list });
+}
+
+// ---- Etapy strony: dzień wesela, piosenki, plan sali, ustawienia ----
+// Plan sali: zakładka „Plan sali”, komórka A1 = JSON { hall, assignments, version } (zapis całości z kontrolą wersji).
+// Rzut sali: podfolder „Plan sali” w folderze zdjęć — syncPhotoIndex_ czyta tylko pliki bezpośrednio w folderze
+// zdjęć (getFiles nie schodzi do podfolderów), więc rzut nie trafia do galerii.
+// Script Properties: WEDDING_DATE (RRRR-MM-DD; bez niej directory = null i piosenki forbidden), JAM_URL,
+// DJ_KEY (tworzony przy pierwszym settingsGet).
+
+var SHEET_HALL = "Plan sali";
+var SHEET_SONGS = "Piosenki";
+var HALL_FOLDER = "Plan sali";
+var DAY_CACHE_SEC = 60;
+var MAX_CELL_CHARS = 50000; // limit znaków jednej komórki arkusza
+
+function weddingDay_() {
+  return isWeddingDay(prop_("WEDDING_DATE"), warsawDateGas_(new Date()));
+}
+
+/** Odpowiedź dnia dla kodu wydarzenia (ta sama dla całej sali); data w kluczu — o północy nowy wpis. */
+function dayCacheKey_() {
+  return "day_" + warsawDateGas_(new Date());
+}
+
+function invalidateDay_() {
+  CacheService.getScriptCache().remove(dayCacheKey_());
+}
+
+/** Dokument planu sali z A1 albo null (brak zakładki / pusty / zepsuty). */
+function readHallDoc_() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_HALL);
+  if (!sheet) return null;
+  try {
+    return JSON.parse(String(sheet.getRange(1, 1).getValue() || "")) || null;
+  } catch (err) {
+    return null;
+  }
+}
+
+/** Wszystkie nieusunięte zaproszenia jako osoby do posadzenia (z aktualnymi odpowiedziami). */
+function allSeatablePeople_() {
+  var latest = {};
+  readAllResponses_().forEach(function (r) {
+    if (r.current) latest[r.code] = r.response;
+  });
+  var invs = [];
+  readInvitationRows_().forEach(function (row) {
+    var code = normalizeCode_(row["Kod"]);
+    if (!code || isDeletedRow(row)) return;
+    var inv = rowToInvitation(row, null);
+    inv.code = code;
+    invs.push(inv);
+  });
+  return seatablePeople(invs, latest);
+}
+
+function handleDay_(code) {
+  var isEvent = isEventCode_(code);
+  var inv = isEvent ? null : findInvitationBasic_(code);
+  if (!isEvent && !inv) return fail_("forbidden");
+  var rateOk = checkRate_(code, "rld_", function (n) {
+    return photoRateLimitOk(n, "list", isEvent);
+  });
+  if (!rateOk) return fail_("rate_limited");
+  var cache = CacheService.getScriptCache();
+  if (isEvent) {
+    var hit = cache.get(dayCacheKey_());
+    if (hit) return jsonOut_({ ok: true, day: JSON.parse(hit) });
+  }
+  var weddingDay = weddingDay_();
+  var doc = readHallDoc_();
+  var people = [];
+  if (doc && !isEvent) {
+    var latest = {};
+    latest[code] = findLatestResponse_(code);
+    people = seatablePeople([inv], latest);
+  } else if (doc && weddingDay) {
+    people = allSeatablePeople_();
+  }
+  var day = buildDay(doc, people, { code: code, isEvent: isEvent, weddingDay: weddingDay, jamUrl: prop_("JAM_URL") || null });
+  if (isEvent) {
+    var json = asciiJson(day);
+    if (json.length < 100 * 1024) cache.put(dayCacheKey_(), json, DAY_CACHE_SEC);
+  }
+  return jsonOut_({ ok: true, day: day });
+}
+
+function handleSong_(code, body) {
+  var isEvent = isEventCode_(code);
+  if (!isEvent && !findInvitationBasic_(code)) return fail_("forbidden");
+  if (!weddingDay_()) return fail_("forbidden");
+  var rateOk = checkRate_(code, "rls_", function (n) {
+    return isEvent ? photoRateLimitOk(n, "upload", true) : rateLimitOk(n);
+  });
+  if (!rateOk) return fail_("rate_limited");
+  var problem = validateSong(body);
+  if (problem) return fail_("server", problem);
+  var sheet = tab_(SHEET_SONGS, SONG_HEADERS, true);
+  if (!sheet) return fail_("server", "Zajęte, spróbuj ponownie");
+  // appendRow jest atomowe — bez blokady
+  sheet.appendRow([new Date(), code, safeCell(String(body.from == null ? "" : body.from).trim()), safeCell(body.song.trim()), "", Utilities.getUuid()]);
+  return jsonOut_({ ok: true });
+}
+
+/** Strona DJ-a: list -> wszystkie prośby w kolejności arkusza; mark -> Zagrane = TAK / puste. */
+function handleDj_(body) {
+  var key = prop_("DJ_KEY");
+  if (!key || !safeEqual(normalizeCode_(body.key), key)) return fail_("forbidden");
+  var sheet = tab_(SHEET_SONGS, SONG_HEADERS, false);
+  var rows = sheet && sheet.getLastRow() >= 2 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, SONG_HEADERS.length).getValues() : [];
+  if (body.op === "list") {
+    var songs = [];
+    rows.forEach(function (r) {
+      var id = String(r[5] == null ? "" : r[5]).trim();
+      if (!id) return;
+      var t = r[0] instanceof Date ? r[0] : new Date(String(r[0]));
+      songs.push({ id: id, song: String(r[3]), from: String(r[2]), createdAt: isNaN(t.getTime()) ? "" : t.toISOString(), played: parseFlag(r[4]) });
+    });
+    return jsonOut_({ ok: true, songs: songs });
+  }
+  if (body.op === "mark") {
+    var id = typeof body.id === "string" ? body.id : "";
+    for (var i = 0; id && i < rows.length; i++) {
+      if (String(rows[i][5]).trim() === id) {
+        sheet.getRange(i + 2, SONG_HEADERS.indexOf("Zagrane") + 1).setValues([[body.played === true ? "TAK" : ""]]);
+        return jsonOut_({ ok: true });
+      }
+    }
+  }
+  return fail_("not_found");
+}
+
+function adminHallSave_(doc) {
+  var problem = validateHallDoc(doc);
+  if (problem) return fail_("invalid", problem);
+  var saved = { hall: doc.hall, assignments: doc.assignments, version: doc.version + 1 };
+  var json = JSON.stringify(saved);
+  if (json.length > MAX_CELL_CHARS) return fail_("invalid", "Plan sali jest za duży");
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return fail_("server", "Zajęte, spróbuj ponownie");
+  try {
+    var stored = readHallDoc_();
+    if (!hallVersionOk(stored ? stored.version : 0, doc.version)) return fail_("conflict");
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName(SHEET_HALL) || ss.insertSheet(SHEET_HALL);
+    sheet.getRange(1, 1).setValue(json);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  invalidateDay_();
+  return jsonOut_({ ok: true, doc: saved });
+}
+
+/** Rzut sali (JPEG) do podfolderu „Plan sali” w folderze zdjęć, udostępniony jak zdjęcia (miniatura po id). */
+function adminHallImage_(base64) {
+  var bytes = decodeJpeg_(base64);
+  if (!bytes) return fail_("server", "Nieprawidłowy obraz (tylko JPEG do 4 MB)");
+  var folder = photoFolder_();
+  if (!folder) return fail_("server");
+  var it = folder.getFoldersByName(HALL_FOLDER);
+  var sub = it.hasNext() ? it.next() : folder.createFolder(HALL_FOLDER);
+  var file = sub.createFile(Utilities.newBlob(bytes, "image/jpeg", "plan-sali-" + Date.now() + ".jpg"));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return jsonOut_({ ok: true, imageId: file.getId() });
+}
+
+function settings_() {
+  return {
+    jamUrl: prop_("JAM_URL") || null,
+    djKey: propOnce_("DJ_KEY", function () {
+      return generateCode(new Set(), Math.random, DJ_KEY_LENGTH);
+    }),
+    weddingDateSet: /^\d{4}-\d{2}-\d{2}$/.test(prop_("WEDDING_DATE").trim()),
+  };
+}
+
+function adminSettingsSave_(jamUrl) {
+  var v = validJamUrl(jamUrl);
+  if (v === false) return fail_("invalid", "Link do Jamu musi zaczynać się od https://open.spotify.com/ albo https://spotify.link/");
+  var props = PropertiesService.getScriptProperties();
+  if (v) props.setProperty("JAM_URL", v);
+  else props.deleteProperty("JAM_URL");
+  invalidateDay_();
+  return jsonOut_({ ok: true, settings: settings_() });
 }

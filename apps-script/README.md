@@ -32,6 +32,9 @@ Ustawienia projektu → **Właściwości skryptu → Dodaj właściwość skrypt
 | `RSVP_DEADLINE` | data `RRRR-MM-DD`, np. `2028-06-30` | do tej daty (włącznie, do 23:59 czasu polskiego) goście mogą odpowiadać |
 | `EVENT_CODE` | wspólny kod z kartek z QR na stołach (link `https://…/?g=KOD`); **8–20 znaków, tylko litery A–Z i cyfry** (zalecane losowe, np. z alfabetu kodów `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`) — krótki lub słowny kod da się odgadnąć, a odmowy `forbidden` nie są limitowane; wielkość liter i spacje na brzegach nie mają znaczenia | galeria zdjęć: kod wydarzenia pozwala oglądać i dodawać zdjęcia |
 | `PHOTOS_FOLDER_ID` | ID folderu na Dysku Google na zdjęcia | galeria zdjęć: tu trafiają zdjęcia gości |
+| `WEDDING_DATE` | data wesela `RRRR-MM-DD`, np. `2028-08-18` (ta sama co `date` w `wedding.json`) | dzień wesela (czas polski): tylko wtedy kod wydarzenia dostaje listę gości z miejscami (wyszukiwarka) i tylko wtedy przyjmowane są prośby o piosenki. **Bez niej wyszukiwarka i piosenki nie działają** (panel → Ustawienia pokazuje ostrzeżenie) |
+| `JAM_URL` | **nie wpisujecie ręcznie** — ustawia panel → Ustawienia (tylko `https://open.spotify.com/…` lub `https://spotify.link/…`) | przycisk „Dołącz do muzyki w Spotify” na poprawinach |
+| `DJ_KEY` | **nie wpisujecie ręcznie** — skrypt tworzy go przy pierwszym otwarciu panel → Ustawienia (12 znaków) | klucz strony DJ-a `/dj/?k=…`; zmiana lub skasowanie unieważnia stary link (nowy pojawi się w panelu) |
 | `ADMIN_PASSWORD_SALT`, `ADMIN_PASSWORD_HASH`, `ADMIN_TOKEN_SECRET` | **nie wpisujecie ich ręcznie** — ustawia je menu **Wesele → Ustaw hasło panelu** | panel administratora: sól i skrót hasła (samo hasło nie jest nigdzie zapisane) oraz sekret podpisujący sesje |
 
 Format `RSVP_DEADLINE` musi być dokładnie `RRRR-MM-DD` (np. `2028-06-30`); niepoprawna wartość jest ignorowana (brak terminu) i odnotowana w logach.
@@ -85,7 +88,11 @@ Potem wybierzcie **Wesele → Generuj brakujące kody**. Skrypt wpisze 7-znakowy
 ## 7. Co jest w arkuszu
 
 - **Odpowiedzi** — każde wysłanie formularza dodaje wiersz. Gdy gość zmieni zdanie, poprzedni wiersz dostaje `Aktualna = NIE`, a nowy `TAK`. Nie edytujcie ręcznie kolumn `Kod`, `Aktualna` i `JSON`.
-- **Podsumowanie** — liczy wyłącznie wiersze `Aktualna = TAK`: zaproszenia, osoby, potwierdzeni (z osobami towarzyszącymi), odmowy, brak odpowiedzi (lista kopert), miejsca w autobusie łącznie i na przystankach, osoby na nocleg.
+- **Podsumowanie** — liczy wyłącznie wiersze `Aktualna = TAK`: zaproszenia, osoby, potwierdzeni (z osobami towarzyszącymi), odmowy, brak odpowiedzi (lista kopert), miejsca w autobusie łącznie i na przystankach, osoby na nocleg i na poprawiny.
+- **Zaproszenia → Poprawiny** — `TAK`, jeśli koperta jest zaproszona na poprawiny (ustawia panel). W **Odpowiedziach** kolumny „Poprawiny” i „Osoby poprawiny” są **za** kolumną JSON (stare kolumny się nie przesuwają).
+- **Piosenki** — prośby gości dla DJ-a (Czas, Kod, Od kogo, Utwór, Zagrane, Id); przyjmowane tylko w dniu `WEDDING_DATE` z linku osobistego lub kodu wydarzenia (limit 20 na kod osobisty i 300 na kod wydarzenia w 10 min). „Zagrane” ustawia DJ na swojej stronie.
+- **Plan sali** — komórka A1 to dokument planu (stoły i rozsadzenie) zapisywany przez panel. **Nie edytujcie jej ręcznie.** Dwa równoczesne zapisy z dwóch telefonów: drugi dostaje „Ktoś zmienił plan — odśwież” i nic nie ginie. Rzut sali (obraz) trafia do podfolderu **Plan sali** w folderze zdjęć (nie pojawia się w galerii).
+- Goście dostają z planu tylko: z linku osobistego — miejsca osób ze swojego zaproszenia (także przed weselem); z kodu wydarzenia — pełną listę posadzonych tylko w dniu wesela. Osoby, które odmówiły, nie są pokazywane, ale ich krzesła nie zwalniają się same (panel je oznacza).
 
 ## 8. Panel administratora — hasło, sesje, odzyskanie dostępu
 

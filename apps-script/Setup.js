@@ -2,8 +2,8 @@
  * Setup.js — menu „Wesele” w arkuszu: tworzenie zakładek i generowanie kodów.
  */
 
-var INVITATION_HEADERS = ["Kod", "Na kopercie", "Osoba 1", "Osoba 2", "Osoba 3", "Osoba 4", "Osoba 5", "Osoba 6", "Osoba 7", "Osoba 8", "+1", "Autobus", "Nocleg", "Link", "Notatki", "Usunięte"];
-var RESPONSE_HEADERS = ["Czas", "Kod", "Zaproszenie", "Obecni", "Nieobecni", "Osoba towarzysząca", "Autobus", "Miejsca", "Przystanek", "Nocleg", "Osoby nocleg", "Uwagi nocleg", "Uwagi", "Aktualna", "JSON"];
+var INVITATION_HEADERS = ["Kod", "Na kopercie", "Osoba 1", "Osoba 2", "Osoba 3", "Osoba 4", "Osoba 5", "Osoba 6", "Osoba 7", "Osoba 8", "+1", "Autobus", "Nocleg", "Link", "Notatki", "Usunięte", "Poprawiny"];
+var RESPONSE_HEADERS = ["Czas", "Kod", "Zaproszenie", "Obecni", "Nieobecni", "Osoba towarzysząca", "Autobus", "Miejsca", "Przystanek", "Nocleg", "Osoby nocleg", "Uwagi nocleg", "Uwagi", "Aktualna", "JSON", "Poprawiny", "Osoby poprawiny"];
 
 function onOpen() {
   SpreadsheetApp.getUi()
@@ -29,6 +29,7 @@ function createSheets() {
   var inv = ensureSheet_(ss, SHEET_INVITATIONS, INVITATION_HEADERS);
   var flags = SpreadsheetApp.newDataValidation().requireValueInList(["TAK", "NIE"], true).setAllowInvalid(true).build();
   inv.getRange(2, 11, 998, 3).setDataValidation(flags); // +1, Autobus, Nocleg
+  inv.getRange(2, 17, 998, 1).setDataValidation(flags); // Poprawiny
   inv.setColumnWidth(2, 220);
   inv.setColumnWidth(14, 320);
 
@@ -38,6 +39,9 @@ function createSheets() {
   var photos = ensureSheet_(ss, SHEET_PHOTOS, PHOTO_HEADERS);
   photos.setColumnWidth(2, 260);
   photos.setColumnWidth(5, 220);
+
+  var songs = ensureSheet_(ss, SHEET_SONGS, SONG_HEADERS);
+  songs.setColumnWidth(4, 320);
 
   var sum = ss.getSheetByName("Podsumowanie") || ss.insertSheet("Podsumowanie");
   buildSummary_(sum);
@@ -64,6 +68,7 @@ function buildSummary_(sum) {
     ["Odmowy (osoby)", names("E")],
     ["Miejsca w autobusie — razem", '=SUMIFS(' + R + '$H$2:$H$2000,' + cur + ',"TAK",' + R + '$G$2:$G$2000,"TAK")'],
     ["Osoby na nocleg", '=SUMIFS(' + R + '$K$2:$K$2000,' + cur + ',"TAK",' + R + '$J$2:$J$2000,"TAK")'],
+    ["Osoby na poprawiny", '=SUMIFS(' + R + '$Q$2:$Q$2000,' + cur + ',"TAK",' + R + '$P$2:$P$2000,"TAK")'],
   ];
   sum.getRange(1, 1, rows.length, 2).setFormulas(rows);
   sum.getRange("D1:E1").setValues([["Przystanek", "Miejsca"]]).setFontWeight("bold");
@@ -75,7 +80,7 @@ function buildSummary_(sum) {
     '=IFERROR(ARRAYFORMULA(FILTER(Zaproszenia!$B$2:$B$2000,Zaproszenia!$A$2:$A$2000<>"",Zaproszenia!$P$2:$P$2000="",COUNTIFS(' +
       R + '$B$2:$B$2000,Zaproszenia!$A$2:$A$2000,' + cur + ',"TAK")=0)),"— wszyscy odpowiedzieli —")'
   );
-  sum.getRange("A1:A10").setFontWeight("bold");
+  sum.getRange("A1:A11").setFontWeight("bold");
   sum.setColumnWidth(1, 260);
   sum.setColumnWidth(4, 160);
   sum.setColumnWidth(7, 280);
