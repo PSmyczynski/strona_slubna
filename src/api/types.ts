@@ -4,8 +4,11 @@ export interface RsvpResponse {
   bus: { wanted: boolean; seats: number; stop: string | null } | null;
   lodging: { wanted: boolean; persons: number; notes: string } | null;
   notes: string;
-  /** poprawiny — tylko gdy zaproszenie ma flagę `afterParty` */
-  afterParty?: { wanted: boolean; persons: number } | null;
+  /**
+   * poprawiny — tylko gdy zaproszenie ma flagę `afterParty`. who: odpowiedź każdej osoby (p1…p8, "+1" = osoba
+   * towarzysząca); persons = liczba true w who, wanted = persons > 0 (zgodność z panelem, CSV i arkuszem).
+   */
+  afterParty?: { wanted: boolean; persons: number; who?: Record<string, boolean> } | null;
   submittedAt?: string;
 }
 
@@ -46,12 +49,24 @@ export interface Table {
   seats: number;
 }
 
+/** Znacznik na planie sali (wejścia, DJ, bar…): x, y — ułamki szerokości/wysokości rzutu. */
+export interface HallMarker {
+  id: string;
+  kind: "main" | "side" | "dj" | "bar" | "other";
+  /** napis na planie; dla "other" wymagany, dla pozostałych pusty = domyślny z copy */
+  label: string;
+  x: number;
+  y: number;
+}
+
 export interface Hall {
   /** rzut sali na Dysku; null = sam schemat stołów */
   imageId: string | null;
   /** szerokość / wysokość rzutu */
   aspect: number;
   tables: Table[];
+  /** brak = [] (plany zapisane przed dodaniem znaczników) */
+  markers?: HallMarker[];
 }
 
 /** Krzesło: seat liczone od 0 (gościom pokazujemy seat + 1). */
