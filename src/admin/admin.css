@@ -206,6 +206,7 @@ textarea.adm-input { resize: vertical; }
 /* planer (budżet i zadania) */
 .adm-planner .adm-tile__value { font-size: 1.35rem; overflow-wrap: anywhere; }
 .adm-planner .adm-tile.is-warn { border-left-color: #9b1c1c; }
+.adm-planner [data-tile="guests"] { grid-column: span 2; } /* rozbicie gości nie mieści się w połowie szerokości telefonu */
 .adm-planner .adm-tile.is-warn .adm-tile__value, .adm-planner .is-overdue, .adm-planner .adm-tile.is-warn .adm-tile__detail { color: #9b1c1c; }
 .adm-planner__budget .adm-toolbar .adm-input { max-width: 14rem; }
 .adm-planner__group + .adm-planner__group { margin-top: 1rem; }
@@ -213,6 +214,6 @@ textarea.adm-input { resize: vertical; }
 .adm-planner__row > :first-child { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
 .adm-planner__acts { margin-top: 0; align-items: flex-start; }
 .adm-badge { display: inline-block; margin-left: .5rem; padding: 0 .5rem; border-radius: 999px; background: #fbe3e3; color: #9b1c1c; font-size: .9rem; font-weight: 600; }
-.adm-planner__pay { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.adm-planner__pay { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .6rem; padding-bottom: .6rem; border-bottom: 1px solid #e3ebe5; }
 .adm-planner__pay .adm-input { flex: 1 1 8rem; min-width: 0; }
 .adm-planner details summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
