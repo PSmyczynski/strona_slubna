@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/types";
-import type { Api, Invitation, RsvpResponse, StopOption } from "../api/types";
+import type { Api, GuestCourse, Invitation, RsvpResponse, StopOption } from "../api/types";
 import { copy } from "../copy";
 import { mountRsvp } from "./form";
 
@@ -362,5 +362,134 @@ describe("przystanki zmienione w trakcie", () => {
     submitBtn().click();
     await flush();
     expect(submit.mock.calls[0][1].bus).toEqual({ wanted: true, seats: 1, stop: null });
+  });
+});
+
+describe("kursy: dojazd i powrót", () => {
+  const stop = (id: string, name: string, time: string | null = null) => ({ id, name, time });
+  const course = (o: Partial<GuestCourse> & Pick<GuestCourse, "id" | "dir">): GuestCourse =>
+    ({ time: null, seats: null, free: null, placeName: null, stops: [], ...o });
+  const d1 = course({ id: "d1", dir: "there", stops: [stop("w", "Wrocław", "14:00"), stop("k", "Kąty", "14:40")] });
+  const d2 = course({ id: "d2", dir: "there", time: "15:00", stops: [stop("o", "Oława")] });
+  const r1 = course({ id: "r1", dir: "back", time: "01:00", stops: [stop("rk", "Kąty"), stop("rw", "Wrocław")] });
+  const r2 = course({ id: "r2", dir: "back", time: "04:00", stops: [stop("rw2", "Wrocław")] });
+  const mountC = (courses: GuestCourse[], i = inv(), submit: Api["submitRsvp"] = vi.fn()) =>
+    mountRsvp(el, { invitation: i, api: apiWith(submit), stops: [], courses, deadline: null, now: new Date("2028-01-01T10:00:00Z"), contact });
+  const sel = (name: string) => el.querySelector<HTMLSelectElement>(`select[name="${name}"]`);
+  const choose = (name: string, value: string) => {
+    const s = sel(name)!;
+    s.value = value;
+    s.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const optionsOf = (name: string) => [...sel(name)!.options].filter((o) => o.value).map((o) => [o.value, o.textContent, o.disabled]);
+  const ok = () => vi.fn(async (_c: string, _r: RsvpResponse) => ({ ok: true as const, submittedAt: "x" }));
+  const fillBoth = () => {
+    pick("att-p1", "yes");
+    pick("att-p2", "no");
+    pick("bus", "yes");
+    choose("bus-stop", "w");
+    pick("busBack", "yes");
+    choose("back-course", "r1");
+    choose("back-stop", "rk");
+    pick("lodging", "no");
+  };
+
+  it("jeden kurs dojazdu: bez wyboru kursu, przystanki kursu po id; dwa kursy → wybór kursu", () => {
+    mountC([d1, r1]);
+    pick("att-p1", "yes");
+    pick("bus", "yes");
+    expect(sel("bus-course")).toBeNull();
+    expect(optionsOf("bus-stop")).toEqual([["w", "14:00 — Wrocław", false], ["k", "14:40 — Kąty", false]]);
+    mountC([d1, d2, r1]);
+    pick("att-p1", "yes");
+    pick("bus", "yes");
+    expect(sel("bus-course")).not.toBeNull();
+    choose("bus-course", "d2");
+    expect(optionsOf("bus-stop")).toEqual([["o", "Oława", false]]);
+  });
+
+  it("powrót: pytanie tylko przy kursach powrotu; zmiana kursu zmienia przystanki i czyści wybór", () => {
+    mountC([d1]);
+    pick("att-p1", "yes");
+    expect(radio("busBack", "yes")).toBeNull();
+    mountC([d1, r1, r2]);
+    pick("att-p1", "yes");
+    pick("busBack", "yes");
+    choose("back-course", "r1");
+    choose("back-stop", "rw");
+    choose("back-course", "r2");
+    expect(optionsOf("back-stop")).toEqual([["rw2", "Wrocław", false]]);
+    expect(sel("back-stop")!.value).toBe("");
+  });
+
+  it("wysyła dojazd i powrót po id, podsumowanie z etykietami", async () => {
+    const submit = ok();
+    mountC([d1, r1, r2], inv(), submit);
+    fillBoth();
+    submitBtn().click();
+    await flush();
+    const sent = submit.mock.calls[0][1];
+    expect(sent.bus).toEqual({ wanted: true, seats: 1, course: "d1", stop: "w" });
+    expect(sent.busBack).toEqual({ wanted: true, seats: 1, course: "r1", stop: "rk" });
+    expect(el.textContent).toContain(copy.rsvp.busSummary(1, "14:00 · Wrocław"));
+    expect(el.textContent).toContain(copy.rsvp.busBackSummary(1, "Kurs 01:00 · Kąty"));
+  });
+
+  it("„nie wracam autobusem” → busBack bez kursu; brak odpowiedzi o powrót → błąd", async () => {
+    const submit = ok();
+    mountC([d1, r1], inv(), submit);
+    pick("att-p1", "yes");
+    pick("att-p2", "no");
+    pick("bus", "yes");
+    choose("bus-stop", "w");
+    pick("lodging", "no");
+    submitBtn().click();
+    await flush();
+    expect(submit).not.toHaveBeenCalled();
+    pick("busBack", "no");
+    submitBtn().click();
+    await flush();
+    expect(submit.mock.calls[0][1].busBack).toEqual({ wanted: false, seats: 0, course: null, stop: null });
+  });
+
+  it("limit: kurs bez miejsc wyłączony (chyba że gość już na nim jest), maksimum miejsc i dopisek", () => {
+    const full = { ...r2, seats: 10, free: 0 };
+    const tight = { ...r1, seats: 10, free: 1 };
+    mountC([d1, tight, full]);
+    pick("att-p1", "yes");
+    pick("att-p2", "yes");
+    pick("busBack", "yes");
+    expect(optionsOf("back-course")).toEqual([["r1", "01:00", false], ["r2", `04:00 — ${copy.rsvp.noSeats}`, true]]);
+    choose("back-course", "r1");
+    expect(sel("back-seats")!.options.length).toBe(1);
+    expect(el.textContent).toContain(copy.rsvp.seatsLeft(1));
+    const response: RsvpResponse = { attendance: { p1: true, p2: true }, companion: null, bus: { wanted: false, seats: 0, stop: null },
+      busBack: { wanted: true, seats: 2, course: "r2", stop: "rw2" }, lodging: { wanted: false, persons: 0, notes: "" }, notes: "" };
+    mountC([d1, tight, full], inv({ response }));
+    [...el.querySelectorAll("button")].find((b) => b.textContent === "Zmień odpowiedź")?.click();
+    expect(optionsOf("back-course")[1][2]).toBe(false);
+    expect(sel("back-seats")!.options.length).toBe(2);
+  });
+
+  it("stara odpowiedź (nazwa przystanku) → wybrany kurs i przystanek po id, wysyłka z kursem", async () => {
+    const submit = ok();
+    const response: RsvpResponse = { attendance: { p1: true, p2: false }, companion: null, bus: { wanted: true, seats: 1, stop: "Kąty" },
+      lodging: { wanted: false, persons: 0, notes: "" }, notes: "" };
+    mountC([d1, r1], inv({ response }), submit);
+    [...el.querySelectorAll("button")].find((b) => b.textContent === "Zmień odpowiedź")?.click();
+    expect(sel("bus-stop")!.value).toBe("k");
+    pick("busBack", "no");
+    submitBtn().click();
+    await flush();
+    expect(submit.mock.calls[0][1].bus).toEqual({ wanted: true, seats: 1, course: "d1", stop: "k" });
+  });
+
+  it("serwer: brak wolnych miejsc → prośba o odświeżenie", async () => {
+    const submit = vi.fn(async () => { throw new ApiError("server", "Brak wolnych miejsc w tym kursie — wybierz inny"); });
+    mountC([d1, r1, r2], inv(), submit);
+    fillBoth();
+    submitBtn().click();
+    await flush();
+    expect(el.textContent).toContain(copy.rsvp.seatsGone);
   });
 });

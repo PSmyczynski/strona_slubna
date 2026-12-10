@@ -1,5 +1,7 @@
-import type { Invitation, RsvpResponse } from "../api/types";
+import type { GuestCourse, Invitation, RsvpResponse } from "../api/types";
 import { copy } from "../copy";
+import { resolveBus } from "../lib/courses";
+import type { BusChoice, Dir } from "../lib/courses";
 import { warsawDay } from "../lib/warsaw";
 
 /** Limity takie same jak w apps-script/Logic.js (MAX_NAME, MAX_NOTES). */
@@ -8,13 +10,34 @@ export const MAX_NOTES = 2000;
 
 export type RsvpState = Omit<RsvpResponse, "attendance"> & { attendance: Record<string, boolean> };
 
-export function initialState(inv: Invitation): RsvpResponse {
+export type BusKey = "bus" | "busBack";
+export const DIR: Record<BusKey, Dir> = { bus: "there", busBack: "back" };
+export const coursesFor = (courses: GuestCourse[] | null, key: BusKey) => (courses ?? []).filter((c) => c.dir === DIR[key]);
+
+/** Zapisany wybór przy kursach z panelu: stara odpowiedź (nazwa przystanku) → id; przystanek usunięty → do ponownego wyboru. */
+function choiceFor(b: BusChoice | null | undefined, courses: GuestCourse[] | null, key: BusKey): BusChoice | null {
+  if (!b) return null;
+  if (!courses || !b.wanted) return { wanted: b.wanted, seats: b.seats, ...(courses ? { course: null } : {}), stop: courses ? null : b.stop };
+  const r = resolveBus(b, courses, DIR[key]);
+  return { wanted: true, seats: b.seats, course: r ? r.course.id : null, stop: r && r.stop ? r.stop.id : null };
+}
+
+/** Najwięcej miejsc na kursie dla tej koperty: wolne (bez niej) albo tyle, ile już tam miała (panel mógł przepełnić kurs). */
+export function seatCap(c: GuestCourse, inv: Invitation, key: BusKey): number {
+  if (c.free === null) return Infinity;
+  const prev = inv.response?.[key];
+  const r = resolveBus(prev, [c], DIR[key]);
+  return Math.max(c.free, r && prev ? prev.seats : 0);
+}
+
+export function initialState(inv: Invitation, courses: GuestCourse[] | null = null): RsvpResponse {
   const r = inv.response;
   if (r) {
     return {
       attendance: { ...r.attendance },
       companion: r.companion,
-      bus: r.bus ? { ...r.bus } : null,
+      bus: choiceFor(r.bus, courses, "bus"),
+      ...(r.busBack !== undefined ? { busBack: choiceFor(r.busBack, courses, "busBack") } : {}),
       lodging: r.lodging ? { ...r.lodging } : null,
       afterParty: r.afterParty ? { ...r.afterParty, who: { ...r.afterParty.who } } : null,
       notes: r.notes,
@@ -40,6 +63,7 @@ export function validate(
   state: Partial<RsvpResponse>,
   inv: Invitation,
   stops: string[],
+  courses: GuestCourse[] | null = null,
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const att = state.attendance ?? {};
@@ -75,8 +99,17 @@ export function validate(
     if (!bus) errors["bus.wanted"] = group ? copy.rsvp.errBus : copy.rsvp.errBusSingle;
     else if (bus.wanted) {
       if (!isInt(bus.seats, 1, max)) errors["bus.seats"] = copy.rsvp.errSeats;
-      if (stops.length > 0 && (!bus.stop || !stops.includes(bus.stop) || bus.stop.length > MAX_NAME)) {
+      if (courses) Object.assign(errors, courseErrors(bus, inv, coursesFor(courses, "bus"), "bus"));
+      else if (stops.length > 0 && (!bus.stop || !stops.includes(bus.stop) || bus.stop.length > MAX_NAME)) {
         errors["bus.stop"] = copy.rsvp.errStop;
+      }
+    }
+    if (coursesFor(courses, "busBack").length) {
+      const back = state.busBack;
+      if (!back) errors["busBack.wanted"] = group ? copy.rsvp.errBusBack : copy.rsvp.errBusBackSingle;
+      else if (back.wanted) {
+        if (!isInt(back.seats, 1, max)) errors["busBack.seats"] = copy.rsvp.errSeats;
+        Object.assign(errors, courseErrors(back, inv, coursesFor(courses, "busBack"), "busBack"));
       }
     }
   }
@@ -92,8 +125,24 @@ export function validate(
   return errors;
 }
 
+/** Kurs (gdy jest wybór), przystanek wybranego kursu i limit miejsc. */
+function courseErrors(b: BusChoice, inv: Invitation, list: GuestCourse[], key: BusKey): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!list.length) return errors;
+  const c = list.find((x) => x.id === b.course);
+  if (!c) {
+    errors[`${key}.course`] = copy.rsvp.errCourse;
+    return errors;
+  }
+  if (c.stops.length && !c.stops.some((s) => s.id === b.stop)) errors[`${key}.stop`] = copy.rsvp.errStop;
+  const cap = seatCap(c, inv, key);
+  if (cap < 1) errors[`${key}.seats`] = copy.rsvp.errNoSeats;
+  else if (b.seats > cap) errors[`${key}.seats`] = copy.rsvp.seatsLeft(cap);
+  return errors;
+}
+
 /** Odpowiedź do wysłania: bez gości → brak dodatków (poprawiny osobno); bez +1 / autobusu / noclegu / flagi poprawin → null. */
-export function normalize(state: Partial<RsvpResponse>, inv: Invitation): RsvpResponse {
+export function normalize(state: Partial<RsvpResponse>, inv: Invitation, courses: GuestCourse[] | null = null): RsvpResponse {
   const attendance: Record<string, boolean> = {};
   for (const p of inv.people) attendance[p.id] = state.attendance?.[p.id] === true;
   const any = inv.people.some((p) => attendance[p.id]);
@@ -101,12 +150,14 @@ export function normalize(state: Partial<RsvpResponse>, inv: Invitation): RsvpRe
   const companionText = (state.companion ?? "").trim();
   const companion = any && inv.plusOne && companionText ? companionText : null;
 
-  let bus: RsvpResponse["bus"] = null;
-  if (any && inv.bus && state.bus) {
-    bus = state.bus.wanted
-      ? { wanted: true, seats: state.bus.seats, stop: state.bus.stop ? state.bus.stop : null }
-      : { wanted: false, seats: 0, stop: null };
-  }
+  const choice = (b: BusChoice): BusChoice => {
+    if (!courses) return b.wanted ? { wanted: true, seats: b.seats, stop: b.stop ? b.stop : null } : { wanted: false, seats: 0, stop: null };
+    return b.wanted
+      ? { wanted: true, seats: b.seats, course: b.course ?? null, stop: b.stop ? b.stop : null }
+      : { wanted: false, seats: 0, course: null, stop: null };
+  };
+  const bus: RsvpResponse["bus"] = any && inv.bus && state.bus ? choice(state.bus) : null;
+  const backAsked = any && inv.bus && coursesFor(courses, "busBack").length > 0 && state.busBack;
   let lodging: RsvpResponse["lodging"] = null;
   if (any && inv.lodging && state.lodging) {
     lodging = state.lodging.wanted
@@ -122,7 +173,10 @@ export function normalize(state: Partial<RsvpResponse>, inv: Invitation): RsvpRe
     const persons = Object.values(who).filter(Boolean).length;
     afterParty = { wanted: persons > 0, persons, who };
   }
-  return { attendance, companion, bus, lodging, afterParty, notes: (state.notes ?? "").trim() };
+  return {
+    attendance, companion, bus, ...(backAsked ? { busBack: choice(state.busBack!) } : {}),
+    lodging, afterParty, notes: (state.notes ?? "").trim(),
+  };
 }
 
 /** deadline = "YYYY-MM-DD" włącznie do 23:59 czasu warszawskiego; null = brak terminu. */

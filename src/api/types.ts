@@ -1,7 +1,12 @@
+import type { BusChoice, Dir } from "../lib/courses";
+
 export interface RsvpResponse {
   attendance: Record<string, boolean>;
   companion: string | null;
-  bus: { wanted: boolean; seats: number; stop: string | null } | null;
+  /** dojazd; przy kursach z panelu course/stop to id, w starszych odpowiedziach stop to nazwa przystanku */
+  bus: BusChoice | null;
+  /** powrót (tylko gdy w panelu są kursy powrotu); brak = gość nie odpowiadał o powrót */
+  busBack?: BusChoice | null;
   lodging: { wanted: boolean; persons: number; notes: string } | null;
   notes: string;
   /**
@@ -18,6 +23,18 @@ export interface StopOption {
   time: string | null;
 }
 
+/** Kurs dla gościa (z panelu): bez współrzędnych; free — wolne miejsca bez tej koperty, null = bez limitu. */
+export interface GuestCourse {
+  id: string;
+  dir: Dir;
+  time: string | null;
+  seats: number | null;
+  free: number | null;
+  /** cel dojazdu / start powrotu; null = z wedding.json */
+  placeName: string | null;
+  stops: (StopOption & { id: string })[];
+}
+
 /** „14:00 — Wrocław” albo sama nazwa. */
 export const stopLabel = (s: StopOption): string => (s.time ? `${s.time} — ${s.name}` : s.name);
 
@@ -31,8 +48,8 @@ export interface Invitation {
   /** zaproszenie na poprawiny (flaga „Poprawiny” w panelu) */
   afterParty?: boolean;
   response: RsvpResponse | null;
-  /** przystanki z panelu; null/brak = jeszcze niezapisane — strona bierze listę z configu */
-  stops?: StopOption[] | null;
+  /** kursy z panelu; null/brak = transport jeszcze niezapisany — strona bierze przystanki z configu */
+  transport?: { courses: GuestCourse[] } | null;
 }
 
 export interface Photo {

@@ -1,17 +1,23 @@
 import { ApiError, stopLabel } from "../api/types";
-import type { Api, Invitation, RsvpResponse, StopOption } from "../api/types";
+import type { Api, GuestCourse, Invitation, RsvpResponse, StopOption } from "../api/types";
+import { busLabel, resolveBus } from "../lib/courses";
+import type { BusChoice } from "../lib/courses";
 import type { WeddingConfig } from "../config/types";
 import { copy } from "../copy";
 import { longDate } from "../page/format";
 import "./rsvp.css";
 import { telHref } from "../page/format";
 import { addDays } from "../page/stage";
-import { attendingCount, initialState, isClosed, MAX_NAME, MAX_NOTES, maxGuests, normalize, validate } from "./model";
+import { attendingCount, coursesFor, DIR, initialState, isClosed, MAX_NAME, MAX_NOTES, maxGuests, normalize, seatCap, validate } from "./model";
+import type { BusKey } from "./model";
 
 export interface RsvpOptions {
   invitation: Invitation;
   api: Api;
+  /** przystanki z configu — gdy transport w panelu niezapisany (courses null) */
   stops: StopOption[];
+  /** kursy z panelu (zaproszenie.transport); null — tryb przystanków z configu */
+  courses?: GuestCourse[] | null;
   deadline: string | null;
   now: Date;
   contact: WeddingConfig["contact"];
@@ -41,13 +47,22 @@ function deadlineLabel(deadline: string | null): string | null {
 let uid = 0;
 /** Komunikat serwera (apps-script/Logic.js validateResponse), gdy przystanek zniknął z listy w panelu. */
 const STOP_REJECTED = "Wybierz przystanek z listy";
+/** Komunikat serwera (seatProblem), gdy kurs zapełnił się w międzyczasie. */
+const SEATS_GONE = "Brak wolnych miejsc w tym kursie — wybierz inny";
 
 export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
   const { invitation: inv, api, stops, deadline, now, contact, date } = opts;
+  const courses = opts.courses ?? null;
   const stopNames = stops.map((s) => s.name);
-  const state: RsvpResponse = initialState(inv);
+  const state: RsvpResponse = initialState(inv, courses);
   // para zapisała transport bez przystanków — stary wybór odrzuciłby serwer, a gość nie ma pola, by go poprawić
-  if (stopNames.length === 0 && state.bus) state.bus.stop = null;
+  if (!courses && stopNames.length === 0 && state.bus) state.bus.stop = null;
+  /** etykieta wyboru do podsumowania: przy kursach „14:00 · Wrocław”, inaczej nazwa przystanku */
+  const choiceLabel = (b: BusChoice, key: BusKey): string | null => {
+    if (!courses) return b.stop;
+    const r = resolveBus(b, courses, DIR[key]);
+    return r ? busLabel(r.course, r.stop) : null;
+  };
   /** zwracamy się do kilku osób z zaproszenia („Potwierdźcie”, „Wasza odpowiedź”) */
   const couple = inv.people.length > 1;
   /** pytania o całą grupę — z osobą towarzyszącą też („Pojedziecie autobusem?”) */
@@ -89,7 +104,10 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       sent.attendance[p.id] ? copy.rsvp.present(p.name) : copy.rsvp.absent(p.name),
     );
     if (sent.companion) lines.push(copy.rsvp.companionSummary(sent.companion));
-    if (sent.bus) lines.push(sent.bus.wanted ? copy.rsvp.busSummary(sent.bus.seats, sent.bus.stop) : copy.rsvp.busNo);
+    if (sent.bus) lines.push(sent.bus.wanted ? copy.rsvp.busSummary(sent.bus.seats, choiceLabel(sent.bus, "bus")) : copy.rsvp.busNo);
+    if (sent.busBack) {
+      lines.push(sent.busBack.wanted ? copy.rsvp.busBackSummary(sent.busBack.seats, choiceLabel(sent.busBack, "busBack")) : copy.rsvp.busBackNo);
+    }
     if (sent.lodging) {
       lines.push(sent.lodging.wanted ? copy.rsvp.lodgingSummary(sent.lodging.persons) : copy.rsvp.lodgingNo);
     }
@@ -246,49 +264,117 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       extras.append(h("div", { class: "q" }, h("label", { class: "check" }, check, h("span", {}, couple ? copy.rsvp.companionCheck : copy.rsvp.companionCheckSingle)), companionRow));
     }
 
-    // ---- autobus
-    let busDetails: HTMLElement | null = null;
-    let seatsSel: HTMLSelectElement | null = null;
-    if (inv.bus) {
-      const [yes, yesIn] = tile("bus", "yes", copy.rsvp.yesShort, state.bus?.wanted === true);
-      const [no, noIn] = tile("bus", "no", plural ? copy.rsvp.noBus : copy.rsvp.noBusSingle, state.bus?.wanted === false);
-      const [seatsRow, sSel] = select("bus-seats", copy.rsvp.seats);
-      seatsSel = sSel;
-      const seatsErr = errEl("bus.seats", sSel);
-      busDetails = h("div", { class: "sub" }, seatsRow, seatsErr);
-      if (stops.length > 0) {
-        const [stopRow, st] = select("bus-stop", copy.rsvp.stop);
-        st.append(h("option", { value: "" }, copy.rsvp.stopPlaceholder), ...stops.map((s) => h("option", { value: s.name }, stopLabel(s))));
-        st.value = state.bus?.stop ?? "";
-        const stopErr = errEl("bus.stop", st);
-        busDetails.append(stopRow, stopErr);
-        st.addEventListener("change", () => {
-          if (state.bus) state.bus.stop = st.value || null;
+    // ---- autobus: dojazd i (przy kursach z panelu) powrót — wspólny kod wyboru kursu, przystanku i miejsc
+    const busParts: { details: HTMLElement; sync(max: number): void }[] = [];
+    const choicePart = (key: BusKey) => {
+      const prefix = key === "bus" ? "bus" : "back";
+      const list = coursesFor(courses, key);
+      const [seatsRow, seatsSel] = select(`${prefix}-seats`, key === "bus" ? copy.rsvp.seats : copy.rsvp.backSeats);
+      const hint = h("p", { class: "rsvp-hint", hidden: true });
+      const details = h("div", { class: "sub" });
+      let courseSel: HTMLSelectElement | null = null;
+      let stopSel: HTMLSelectElement | null = null;
+      let stopRow: HTMLElement | null = null;
+      let shownCourse: string | null | undefined;
+      if (list.length > 1) {
+        const [row, sel] = select(`${prefix}-course`, copy.rsvp.course);
+        courseSel = sel;
+        sel.addEventListener("change", () => {
+          const b = state[key];
+          if (b) {
+            b.course = sel.value || null;
+            const c = list.find((x) => x.id === b.course);
+            if (!c || !c.stops.some((s) => s.id === b.stop)) b.stop = null;
+          }
           changed();
         });
+        details.append(row, errEl(`${key}.course`, sel));
       }
-      sSel.addEventListener("change", () => {
-        if (state.bus) state.bus.seats = Number(sSel.value);
+      if (!courses ? stops.length > 0 : list.length > 0) {
+        const [row, sel] = select(`${prefix}-stop`, key === "bus" ? copy.rsvp.stop : copy.rsvp.backStop);
+        stopSel = sel;
+        stopRow = row;
+        if (!courses) {
+          sel.append(h("option", { value: "" }, copy.rsvp.stopPlaceholder), ...stops.map((s) => h("option", { value: s.name }, stopLabel(s))));
+          sel.value = state[key]?.stop ?? "";
+        }
+        sel.addEventListener("change", () => {
+          const b = state[key];
+          if (b) b.stop = sel.value || null;
+          changed();
+        });
+        details.append(row, errEl(`${key}.stop`, sel));
+      }
+      details.append(seatsRow, hint, errEl(`${key}.seats`, seatsSel));
+      seatsSel.addEventListener("change", () => {
+        const b = state[key];
+        if (b) b.seats = Number(seatsSel.value);
         changed();
       });
+      busParts.push({
+        details,
+        sync(max: number) {
+          const b = state[key];
+          details.hidden = b?.wanted !== true;
+          if (!b || !b.wanted) return;
+          if (list.length === 1 && !b.course) b.course = list[0].id;
+          const c = list.find((x) => x.id === b.course) ?? null;
+          if (courseSel) {
+            courseSel.replaceChildren(
+              h("option", { value: "" }, copy.rsvp.coursePlaceholder),
+              ...list.map((x, i) => {
+                const full = seatCap(x, inv, key) < 1;
+                const label = `${x.time ?? x.placeName ?? `Kurs ${i + 1}`}${full ? ` — ${copy.rsvp.noSeats}` : ""}`;
+                return h("option", { value: x.id, disabled: full && x.id !== b.course }, label);
+              }),
+            );
+            courseSel.value = b.course ?? "";
+          }
+          if (courses && stopSel && stopRow) {
+            if (shownCourse !== b.course) {
+              shownCourse = b.course;
+              stopSel.replaceChildren(
+                h("option", { value: "" }, copy.rsvp.stopPlaceholder),
+                ...(c?.stops ?? []).map((s) => h("option", { value: s.id }, stopLabel(s))),
+              );
+            }
+            stopSel.value = b.stop ?? "";
+            stopRow.hidden = !c || c.stops.length === 0;
+          }
+          const cap = c ? seatCap(c, inv, key) : Infinity;
+          const top = Math.min(max, cap);
+          if (top >= 1 && (b.seats < 1 || b.seats > top)) b.seats = top;
+          fillSelect(seatsSel, Math.max(0, top), b.seats);
+          hint.hidden = !c || c.free === null;
+          hint.textContent = c && c.free !== null ? copy.rsvp.seatsLeft(Math.max(0, cap)) : "";
+        },
+      });
+      return details;
+    };
+    const busQuestion = (key: BusKey, legend: string, noText: string) => {
+      const cur = state[key];
+      const [yes, yesIn] = tile(key, "yes", copy.rsvp.yesShort, cur?.wanted === true);
+      const [no, noIn] = tile(key, "no", noText, cur?.wanted === false);
       yesIn.addEventListener("change", () => {
-        state.bus = { wanted: true, seats: state.bus?.seats ?? 0, stop: state.bus?.stop ?? null };
+        const b = state[key];
+        state[key] = { wanted: true, seats: b?.seats ?? 0, ...(courses ? { course: b?.course ?? null } : {}), stop: b?.stop ?? null };
         changed();
       });
       noIn.addEventListener("change", () => {
-        state.bus = { wanted: false, seats: 0, stop: null };
+        state[key] = courses ? { wanted: false, seats: 0, course: null, stop: null } : { wanted: false, seats: 0, stop: null };
         changed();
       });
       extras.append(
-        h(
-          "fieldset",
-          { class: "q" },
-          h("legend", { class: "qt" }, plural ? copy.rsvp.busQuestion : copy.rsvp.busQuestionSingle),
-          h("div", { class: "tiles small" }, yes, no),
-          errEl("bus.wanted", yesIn),
-          busDetails,
-        ),
+        h("fieldset", { class: "q" }, h("legend", { class: "qt" }, legend), h("div", { class: "tiles small" }, yes, no),
+          errEl(`${key}.wanted`, yesIn), choicePart(key)),
       );
+    };
+    if (inv.bus) {
+      busQuestion("bus", plural ? copy.rsvp.busQuestion : copy.rsvp.busQuestionSingle, plural ? copy.rsvp.noBus : copy.rsvp.noBusSingle);
+      if (coursesFor(courses, "busBack").length) {
+        busQuestion("busBack", plural ? copy.rsvp.busBackQuestion : copy.rsvp.busBackQuestionSingle,
+          plural ? copy.rsvp.noBusBack : copy.rsvp.noBusBackSingle);
+      }
     }
 
     // ---- nocleg
@@ -369,14 +455,7 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       extras.hidden = !any;
       if (companionRow && companionInput) companionRow.hidden = state.companion == null;
       const max = Math.max(1, maxGuests(state, inv));
-      if (busDetails && seatsSel) {
-        const wanted = state.bus?.wanted === true;
-        busDetails.hidden = !wanted;
-        if (state.bus && wanted) {
-          if (state.bus.seats < 1 || state.bus.seats > max) state.bus.seats = max;
-          fillSelect(seatsSel, max, state.bus.seats);
-        }
-      }
+      for (const part of busParts) part.sync(max);
       if (lodgingDetails && personsSel) {
         const wanted = state.lodging?.wanted === true;
         lodgingDetails.hidden = !wanted;
@@ -412,14 +491,14 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
     function changed(): void {
       sync();
       status.textContent = "";
-      if (submittedOnce) showErrors(validate(state, inv, stopNames));
+      if (submittedOnce) showErrors(validate(state, inv, stopNames, courses));
     }
 
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       if (busy) return;
       submittedOnce = true;
-      const errors = validate(state, inv, stopNames);
+      const errors = validate(state, inv, stopNames, courses);
       const first = showErrors(errors);
       if (first) {
         status.textContent = copy.rsvp.fixErrors;
@@ -431,7 +510,7 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       send.setAttribute("aria-busy", "true");
       send.textContent = copy.rsvp.sending;
       status.textContent = "";
-      const payload = normalize(state, inv);
+      const payload = normalize(state, inv, courses);
       api.submitRsvp(inv.code, payload).then(
         () => {
           busy = false;
@@ -449,7 +528,9 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
           status.textContent =
             err instanceof ApiError && err.message === STOP_REJECTED
               ? copy.rsvp.stopsChanged
-              : err instanceof ApiError && (err.kind === "server" || err.kind === "forbidden")
+              : err instanceof ApiError && err.message === SEATS_GONE
+                ? copy.rsvp.seatsGone
+                : err instanceof ApiError && (err.kind === "server" || err.kind === "forbidden")
                 ? copy.sendRejected
                 : copy.sendFailed;
         },

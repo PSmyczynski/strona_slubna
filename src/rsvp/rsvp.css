@@ -140,6 +140,13 @@
   outline-offset: 2px;
 }
 /* błędy: jasny róż (kontrast ~9:1 na winie), kursywa, wykrzyknik w kółku, obrys pól */
+.rsvp-hint {
+  margin-top: 6px;
+  font-style: italic;
+  font-size: 15px;
+  opacity: 0.85;
+  text-align: center;
+}
 .rsvp-err, .rsvp-status:not(:empty) {
   --err: #ffc4b6;
   color: var(--err);

@@ -460,20 +460,26 @@ describe("przystanki z serwera", () => {
     await done;
     await waitFor(() => root.querySelector("[data-section=rsvp] form"));
   };
-  const busList = () => [...root.querySelectorAll("#autobus .garden-card__list li")].map((li) => text(li));
+  const busList = () => [...root.querySelectorAll("#autobus .garden-card__list:not(.garden-card__list--back) li")].map((li) => text(li));
   const options = () => {
     const yes = root.querySelector<HTMLInputElement>('input[name="bus"][value="yes"]')!;
     yes.checked = true;
     yes.dispatchEvent(new Event("change", { bubbles: true }));
     return [...root.querySelectorAll<HTMLOptionElement>('select[name="bus-stop"] option')].slice(1).map((o) => text(o));
   };
-  it("lista z zaproszenia zastępuje przystanki z configu (karta i formularz)", async () => {
-    await open({ ...anna, bus: true, stops: [{ name: "Z serwera", time: "10:00" }] });
+  const backList = () => [...root.querySelectorAll("#autobus .garden-card__list--back li")].map((li) => text(li));
+  it("kursy z zaproszenia zastępują przystanki z configu (karta: dojazd i powrót, formularz)", async () => {
+    await open({ ...anna, bus: true, transport: { courses: [
+      { id: "d1", dir: "there", time: null, seats: null, free: null, placeName: null, stops: [{ id: "a", name: "Z serwera", time: "10:00" }] },
+      { id: "r1", dir: "back", time: "01:00", seats: null, free: null, placeName: null, stops: [{ id: "b", name: "Kąty", time: null }, { id: "c", name: "Wrocław", time: null }] },
+    ] } });
     expect(busList()).toEqual(["10:00 — Z serwera"]);
+    expect(backList()).toEqual(["Kurs 01:00: Kąty, Wrocław"]);
     expect(options()).toEqual(["10:00 — Z serwera"]);
   });
-  it("stops: null → przystanki z configu", async () => {
-    await open({ ...anna, bus: true, stops: null });
+  it("transport: null → przystanki z configu, bez powrotów", async () => {
+    await open({ ...anna, bus: true, transport: null });
+    expect(backList()).toEqual([]);
     expect(busList()).toEqual(["Wrocław, Dworzec Główny"]);
     expect(options()).toEqual(["Wrocław, Dworzec Główny"]);
   });

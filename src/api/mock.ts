@@ -15,7 +15,13 @@ export function createMockApi(): Api {
       code: "K7M2PQX", envelopeName: "Kochani Anna i Marek",
       people: [{ id: "p1", name: "Anna" }, { id: "p2", name: "Marek" }],
       plusOne: true, bus: true, lodging: true, afterParty: true, response: null,
-      stops: [{ name: "Wrocław, Dworzec Główny (od ul. Suchej)", time: "14:00" }, { name: "Kąty Wrocławskie, Rynek", time: "14:40" }],
+      transport: { courses: [
+        { id: "d1", dir: "there", time: null, seats: null, free: null, placeName: null,
+          stops: [{ id: "w", name: "Wrocław, Dworzec Główny (od ul. Suchej)", time: "14:00" }, { id: "k", name: "Kąty Wrocławskie, Rynek", time: "14:40" }] },
+        { id: "r1", dir: "back", time: "01:00", seats: 50, free: 12, placeName: null,
+          stops: [{ id: "rk", name: "Kąty Wrocławskie, Rynek", time: null }, { id: "rw", name: "Wrocław, Dworzec Główny", time: null }] },
+        { id: "r2", dir: "back", time: "04:00", seats: 50, free: 0, placeName: null, stops: [{ id: "rw2", name: "Wrocław, Dworzec Główny", time: null }] },
+      ] },
     }],
     ["ABCD234", {
       code: "ABCD234", envelopeName: "Droga Ewo",

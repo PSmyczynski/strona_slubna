@@ -9,7 +9,8 @@
  */
 import "./page.css";
 import { stopLabel } from "../api/types";
-import type { Api, Invitation, StopOption } from "../api/types";
+import type { Api, GuestCourse, Invitation, StopOption } from "../api/types";
+import { busLabel } from "../lib/courses";
 import type { WeddingConfig } from "../config/types";
 import { copy, galleryCopy } from "../copy";
 import { bindOrphans, envelopeDate, firstName } from "../envelope/text";
@@ -349,11 +350,19 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
   const configStops: StopOption[] = cfg.bus.stops.map((name) => ({ name, time: null }));
   const busStopsSub = h("p", { class: "caps-s garden-card__sub" }, copy.page.bus.stops);
   const busStopsList = h("ul", { class: "garden-card__list" });
-  const setBusStops = (stops: StopOption[]) => {
-    busStopsList.replaceChildren(...stops.map((s) => h("li", {}, stopLabel(s))));
-    busStopsSub.hidden = busStopsList.hidden = stops.length === 0;
+  const busBackSub = h("p", { class: "caps-s garden-card__sub" }, copy.page.bus.back);
+  const busBackList = h("ul", { class: "garden-card__list garden-card__list--back" });
+  /** courses null — przystanki z configu; inaczej dojazd (przystanki kursów) i powroty (kurs: przystanki) */
+  const setBusStops = (courses: GuestCourse[] | null) => {
+    const there = courses ? courses.filter((c) => c.dir === "there").flatMap((c) => c.stops) : configStops;
+    const back = (courses ?? []).filter((c) => c.dir === "back");
+    busStopsSub.textContent = courses ? copy.page.bus.there : copy.page.bus.stops;
+    busStopsList.replaceChildren(...there.map((s) => h("li", {}, stopLabel(s))));
+    busStopsSub.hidden = busStopsList.hidden = there.length === 0;
+    busBackList.replaceChildren(...back.map((c) => h("li", {}, `${busLabel(c, null)}: ${c.stops.map((s) => s.name).join(", ")}`)));
+    busBackSub.hidden = busBackList.hidden = back.length === 0;
   };
-  setBusStops(configStops);
+  setBusStops(null);
   if (!event && cfg.bus.info) {
     const sec = h(
       "section",
@@ -365,6 +374,8 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
         ...paragraphs(cfg.bus.info, "garden-card__text"),
         busStopsSub,
         busStopsList,
+        busBackSub,
+        busBackList,
       ),
     );
     sections.set("bus", sec);
@@ -589,14 +600,15 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
       case "down":
         return note(copy.apiDown, { retry: view.retry });
       case "form": {
-        const stops = view.invitation.stops ?? configStops;
-        setBusStops(stops);
+        const courses = view.invitation.transport?.courses ?? null;
+        setBusStops(courses);
         try {
           mountRsvp(rsvpSlot, {
             // bez poprawin w configu nie pytamy o nie, choćby zaproszenie miało flagę
             invitation: cfg.afterParty ? view.invitation : { ...view.invitation, afterParty: false },
             api: view.api,
-            stops,
+            stops: configStops,
+            courses,
             deadline: cfg.rsvpDeadline,
             now: now(),
             contact: cfg.contact,
