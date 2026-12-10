@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/types";
-import type { Api, Invitation, RsvpResponse } from "../api/types";
+import type { Api, Invitation, RsvpResponse, StopOption } from "../api/types";
 import { copy } from "../copy";
 import { mountRsvp } from "./form";
 
@@ -25,11 +25,11 @@ beforeEach(() => {
 function apiWith(submit: Api["submitRsvp"]): Api {
   return { submitRsvp: submit } as unknown as Api;
 }
-const mount = (api: Api, i = inv(), over: { deadline?: string | null; now?: Date; stops?: string[] } = {}) =>
+const mount = (api: Api, i = inv(), over: { deadline?: string | null; now?: Date; stops?: StopOption[] } = {}) =>
   mountRsvp(el, {
     invitation: i,
     api,
-    stops: over.stops ?? ["Oleśnica"],
+    stops: over.stops ?? [{ name: "Oleśnica", time: null }],
     deadline: over.deadline ?? null,
     now: over.now ?? new Date("2028-01-01T10:00:00Z"),
     contact,
@@ -316,5 +316,27 @@ describe("mountRsvp — poprawiny (osobno dla każdej osoby)", () => {
     mountAp(vi.fn(), { response });
     expect(radio("ap-p1", "no").checked).toBe(true);
     expect(radio("ap-p2", "yes").checked).toBe(true);
+  });
+});
+
+describe("przystanki z panelu", () => {
+  it("opcja z godziną ma etykietę „14:00 — nazwa”, a wartością jest nazwa", () => {
+    mount(apiWith(vi.fn()), inv(), { stops: [{ name: "Wrocław", time: "14:00" }, { name: "Kąty", time: null }] });
+    pick("bus", "yes");
+    const opts = [...el.querySelectorAll<HTMLOptionElement>('select[name="bus-stop"] option')].slice(1);
+    expect(opts.map((o) => [o.textContent, o.value])).toEqual([["14:00 — Wrocław", "Wrocław"], ["Kąty", "Kąty"]]);
+  });
+  it("zapisany przystanek, którego nie ma już na liście → pusty wybór i błąd przy wysłaniu", async () => {
+    const submit = vi.fn();
+    const response: RsvpResponse = { attendance: { p1: true, p2: false }, companion: null,
+      bus: { wanted: true, seats: 1, stop: "Usunięty" }, lodging: { wanted: false, persons: 0, notes: "" }, notes: "" };
+    mount(apiWith(submit), inv({ response }), { stops: [{ name: "Wrocław", time: null }] });
+    const change = [...el.querySelectorAll("button")].find((b) => b.textContent === "Zmień odpowiedź");
+    change?.click();
+    expect(el.querySelector<HTMLSelectElement>('select[name="bus-stop"]')!.value).toBe("");
+    submitBtn().click();
+    await flush();
+    expect(submit).not.toHaveBeenCalled();
+    expect(el.textContent).toContain("Wybierz przystanek");
   });
 });

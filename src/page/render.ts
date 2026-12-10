@@ -8,7 +8,8 @@
  * Pierwszy ekran (`hero`) ma otwartą kopertę, w którą przechodzi koperta przy otwarciu (patrz src/envelope).
  */
 import "./page.css";
-import type { Api, Invitation } from "../api/types";
+import { stopLabel } from "../api/types";
+import type { Api, Invitation, StopOption } from "../api/types";
 import type { WeddingConfig } from "../config/types";
 import { copy, galleryCopy } from "../copy";
 import { bindOrphans, envelopeDate, firstName } from "../envelope/text";
@@ -344,6 +345,15 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
 
   /* ---------- Autobus i nocleg (dwie karty obok siebie na komputerze) ---------- */
   const duo = h("div", { class: "duo" }, photo("meadow-lavender"));
+  // przystanki: z configu, a po wczytaniu zaproszenia — z panelu (Transport)
+  const configStops: StopOption[] = cfg.bus.stops.map((name) => ({ name, time: null }));
+  const busStopsSub = h("p", { class: "caps-s garden-card__sub" }, copy.page.bus.stops);
+  const busStopsList = h("ul", { class: "garden-card__list" });
+  const setBusStops = (stops: StopOption[]) => {
+    busStopsList.replaceChildren(...stops.map((s) => h("li", {}, stopLabel(s))));
+    busStopsSub.hidden = busStopsList.hidden = stops.length === 0;
+  };
+  setBusStops(configStops);
   if (!event && cfg.bus.info) {
     const sec = h(
       "section",
@@ -353,8 +363,8 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
         { class: "garden-card rv" },
         sectionTitle("autobus-h", copy.page.bus.title, "garden-card__title"),
         ...paragraphs(cfg.bus.info, "garden-card__text"),
-        cfg.bus.stops.length > 0 && h("p", { class: "caps-s garden-card__sub" }, copy.page.bus.stops),
-        cfg.bus.stops.length > 0 && h("ul", { class: "garden-card__list" }, ...cfg.bus.stops.map((s) => h("li", {}, s))),
+        busStopsSub,
+        busStopsList,
       ),
     );
     sections.set("bus", sec);
@@ -578,13 +588,15 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
         return note(copy.page.rsvpLoading, { busy: true });
       case "down":
         return note(copy.apiDown, { retry: view.retry });
-      case "form":
+      case "form": {
+        const stops = view.invitation.stops ?? configStops;
+        setBusStops(stops);
         try {
           mountRsvp(rsvpSlot, {
             // bez poprawin w configu nie pytamy o nie, choćby zaproszenie miało flagę
             invitation: cfg.afterParty ? view.invitation : { ...view.invitation, afterParty: false },
             api: view.api,
-            stops: cfg.bus.stops,
+            stops,
             deadline: cfg.rsvpDeadline,
             now: now(),
             contact: cfg.contact,
@@ -595,6 +607,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
           console.error("RSVP: nie udało się zbudować formularza", err);
           note(copy.apiDown);
         }
+      }
     }
   }
 

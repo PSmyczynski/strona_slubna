@@ -451,3 +451,30 @@ describe("etapy strony", () => {
     expect(text(root.querySelector("[data-section=thanks]"))).toContain(copy.page.thanks.text.slice(0, 30));
   });
 });
+
+describe("przystanki z serwera", () => {
+  const open = async (inv: Invitation) => {
+    const api = fakeApi(async () => inv);
+    const done = startApp({ signal: teardown.signal, root, search: "?z=K7M2PQX", config, api, now });
+    (await seal(root)).click();
+    await done;
+    await waitFor(() => root.querySelector("[data-section=rsvp] form"));
+  };
+  const busList = () => [...root.querySelectorAll("#autobus .garden-card__list li")].map((li) => text(li));
+  const options = () => {
+    const yes = root.querySelector<HTMLInputElement>('input[name="bus"][value="yes"]')!;
+    yes.checked = true;
+    yes.dispatchEvent(new Event("change", { bubbles: true }));
+    return [...root.querySelectorAll<HTMLOptionElement>('select[name="bus-stop"] option')].slice(1).map((o) => text(o));
+  };
+  it("lista z zaproszenia zastępuje przystanki z configu (karta i formularz)", async () => {
+    await open({ ...anna, bus: true, stops: [{ name: "Z serwera", time: "10:00" }] });
+    expect(busList()).toEqual(["10:00 — Z serwera"]);
+    expect(options()).toEqual(["10:00 — Z serwera"]);
+  });
+  it("stops: null → przystanki z configu", async () => {
+    await open({ ...anna, bus: true, stops: null });
+    expect(busList()).toEqual(["Wrocław, Dworzec Główny"]);
+    expect(options()).toEqual(["Wrocław, Dworzec Główny"]);
+  });
+});

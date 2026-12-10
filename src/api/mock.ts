@@ -15,6 +15,7 @@ export function createMockApi(): Api {
       code: "K7M2PQX", envelopeName: "Kochani Anna i Marek",
       people: [{ id: "p1", name: "Anna" }, { id: "p2", name: "Marek" }],
       plusOne: true, bus: true, lodging: true, afterParty: true, response: null,
+      stops: [{ name: "Wrocław, Dworzec Główny (od ul. Suchej)", time: "14:00" }, { name: "Kąty Wrocławskie, Rynek", time: "14:40" }],
     }],
     ["ABCD234", {
       code: "ABCD234", envelopeName: "Droga Ewo",

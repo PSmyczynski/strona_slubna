@@ -1,5 +1,5 @@
-import { ApiError } from "../api/types";
-import type { Api, Invitation, RsvpResponse } from "../api/types";
+import { ApiError, stopLabel } from "../api/types";
+import type { Api, Invitation, RsvpResponse, StopOption } from "../api/types";
 import type { WeddingConfig } from "../config/types";
 import { copy } from "../copy";
 import { longDate } from "../page/format";
@@ -11,7 +11,7 @@ import { attendingCount, initialState, isClosed, MAX_NAME, MAX_NOTES, maxGuests,
 export interface RsvpOptions {
   invitation: Invitation;
   api: Api;
-  stops: string[];
+  stops: StopOption[];
   deadline: string | null;
   now: Date;
   contact: WeddingConfig["contact"];
@@ -42,6 +42,7 @@ let uid = 0;
 
 export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
   const { invitation: inv, api, stops, deadline, now, contact, date } = opts;
+  const stopNames = stops.map((s) => s.name);
   const state: RsvpResponse = initialState(inv);
   /** zwracamy się do kilku osób z zaproszenia („Potwierdźcie”, „Wasza odpowiedź”) */
   const couple = inv.people.length > 1;
@@ -253,7 +254,7 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       busDetails = h("div", { class: "sub" }, seatsRow, seatsErr);
       if (stops.length > 0) {
         const [stopRow, st] = select("bus-stop", copy.rsvp.stop);
-        st.append(h("option", { value: "" }, copy.rsvp.stopPlaceholder), ...stops.map((s) => h("option", { value: s }, s)));
+        st.append(h("option", { value: "" }, copy.rsvp.stopPlaceholder), ...stops.map((s) => h("option", { value: s.name }, stopLabel(s))));
         st.value = state.bus?.stop ?? "";
         const stopErr = errEl("bus.stop", st);
         busDetails.append(stopRow, stopErr);
@@ -407,14 +408,14 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
     function changed(): void {
       sync();
       status.textContent = "";
-      if (submittedOnce) showErrors(validate(state, inv, stops));
+      if (submittedOnce) showErrors(validate(state, inv, stopNames));
     }
 
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       if (busy) return;
       submittedOnce = true;
-      const errors = validate(state, inv, stops);
+      const errors = validate(state, inv, stopNames);
       const first = showErrors(errors);
       if (first) {
         status.textContent = copy.rsvp.fixErrors;

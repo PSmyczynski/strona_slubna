@@ -12,6 +12,15 @@ export interface RsvpResponse {
   submittedAt?: string;
 }
 
+/** Przystanek dla gościa (z zakładki Transport w panelu). */
+export interface StopOption {
+  name: string;
+  time: string | null;
+}
+
+/** „14:00 — Wrocław” albo sama nazwa. */
+export const stopLabel = (s: StopOption): string => (s.time ? `${s.time} — ${s.name}` : s.name);
+
 export interface Invitation {
   code: string;
   envelopeName: string;
@@ -22,6 +31,8 @@ export interface Invitation {
   /** zaproszenie na poprawiny (flaga „Poprawiny” w panelu) */
   afterParty?: boolean;
   response: RsvpResponse | null;
+  /** przystanki z panelu; null/brak = jeszcze niezapisane — strona bierze listę z configu */
+  stops?: StopOption[] | null;
 }
 
 export interface Photo {
