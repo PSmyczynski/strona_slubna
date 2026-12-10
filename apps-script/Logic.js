@@ -564,6 +564,67 @@ function validateHallDoc(doc) {
   return null;
 }
 
+var PLANNER_MAX_ITEMS = 150;
+var PLANNER_MAX_PAYMENTS = 10;
+var PLANNER_MAX_TASKS = 200;
+var PLANNER_MAX_AMOUNT = 1000000000; // grosze = 10 mln zł
+var PLANNER_PRICING = { fixed: true, perGuest: true, perAfterParty: true };
+
+function plannerText_(s, max, required) {
+  return typeof s === "string" && s.length <= max && (!required || s.trim() !== "");
+}
+
+/** null albo "YYYY-MM-DD" z istniejącym dniem. */
+function plannerDate_(d) {
+  if (d === null) return true;
+  if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  var y = +d.slice(0, 4), m = +d.slice(5, 7), day = +d.slice(8, 10);
+  return m >= 1 && m <= 12 && day >= 1 && day <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+function plannerId_(id, seen) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,20}$/.test(id) || seen[id]) return false;
+  seen[id] = true;
+  return true;
+}
+
+/** Planer z panelu { budget, items, tasks, version } (kwoty w groszach): komunikat błędu albo null. */
+function validatePlannerDoc(doc) {
+  if (!isObj(doc)) return "Nieprawidłowy planer";
+  if (!isInt(doc.version, 0, 1e9)) return "Nieprawidłowa wersja planera";
+  if (doc.budget !== null && !isInt(doc.budget, 0, PLANNER_MAX_AMOUNT)) return "Nieprawidłowy budżet";
+  if (!Array.isArray(doc.items) || doc.items.length > PLANNER_MAX_ITEMS) return "Najwyżej " + PLANNER_MAX_ITEMS + " pozycji budżetu";
+  if (!Array.isArray(doc.tasks) || doc.tasks.length > PLANNER_MAX_TASKS) return "Najwyżej " + PLANNER_MAX_TASKS + " zadań";
+  var ids = Object.create(null);
+  for (var i = 0; i < doc.items.length; i++) {
+    var it = doc.items[i];
+    if (!isObj(it) || !plannerId_(it.id, ids)) return "Nieprawidłowy lub powtórzony identyfikator pozycji";
+    if (!plannerText_(it.name, 80, true)) return "Nazwa pozycji: 1–80 znaków";
+    if (!plannerText_(it.category, 40)) return "Kategoria: najwyżej 40 znaków";
+    if (!plannerText_(it.vendor, 80)) return "Usługodawca: najwyżej 80 znaków";
+    if (!plannerText_(it.note, 300)) return "Notatka: najwyżej 300 znaków";
+    if (typeof it.pricing !== "string" || !PLANNER_PRICING.hasOwnProperty(it.pricing)) return "Nieznany sposób liczenia kosztu";
+    if (!isInt(it.amount, 0, PLANNER_MAX_AMOUNT)) return "Nieprawidłowa kwota: " + it.name;
+    if (!Array.isArray(it.payments) || it.payments.length > PLANNER_MAX_PAYMENTS) return "Najwyżej " + PLANNER_MAX_PAYMENTS + " płatności w pozycji";
+    for (var j = 0; j < it.payments.length; j++) {
+      var p = it.payments[j];
+      if (!isObj(p) || !isInt(p.amount, 0, PLANNER_MAX_AMOUNT)) return "Nieprawidłowa kwota płatności: " + it.name;
+      if (!plannerDate_(p.due)) return "Nieprawidłowy termin płatności: " + it.name;
+      if (typeof p.paid !== "boolean") return "Nieprawidłowy stan płatności: " + it.name;
+    }
+  }
+  var taskIds = Object.create(null);
+  for (var k = 0; k < doc.tasks.length; k++) {
+    var t = doc.tasks[k];
+    if (!isObj(t) || !plannerId_(t.id, taskIds)) return "Nieprawidłowy lub powtórzony identyfikator zadania";
+    if (!plannerText_(t.title, 120, true)) return "Zadanie: 1–120 znaków";
+    if (!plannerDate_(t.due)) return "Nieprawidłowy termin zadania: " + t.title;
+    if (!plannerText_(t.who, 40)) return "Kto: najwyżej 40 znaków";
+    if (typeof t.done !== "boolean") return "Nieprawidłowy stan zadania: " + t.title;
+  }
+  return null;
+}
+
 /** Zapis planu tylko na wersję, którą panel wczytał (inaczej ktoś zapisał w międzyczasie). */
 function hallVersionOk(stored, incoming) {
   return stored === incoming;
@@ -629,6 +690,7 @@ if (typeof module !== "undefined") {
     validJamUrl: validJamUrl,
     validateSong: validateSong,
     validateHallDoc: validateHallDoc,
+    validatePlannerDoc: validatePlannerDoc,
     hallVersionOk: hallVersionOk,
     seatablePeople: seatablePeople,
     buildDay: buildDay,

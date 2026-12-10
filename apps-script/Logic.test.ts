@@ -599,3 +599,59 @@ describe("plan sali", () => {
     expect(L.buildDay(d, L.seatablePeople(invs, latest), { code: "AAA", isEvent: false, weddingDay: true, jamUrl: null }).mine).toEqual([]);
   });
 });
+
+describe("validatePlannerDoc", () => {
+  const pdoc = (o: Record<string, unknown> = {}) => ({
+    version: 0, budget: 9200000,
+    items: [{ id: "i1", category: "Sala", name: "Sala Sarah", vendor: "", note: "", pricing: "perGuest", amount: 38000,
+      payments: [{ amount: 500000, due: "2027-03-01", paid: true }, { amount: 100, due: null, paid: false }] }],
+    tasks: [{ id: "t1", title: "Fotograf", due: "2027-05-18", who: "Piotr", done: false }],
+    ...o,
+  });
+  const item = (o: Record<string, unknown>) => pdoc({ items: [{ ...pdoc().items[0], ...o }] });
+  const pay = (o: Record<string, unknown>) => item({ payments: [{ amount: 1, due: null, paid: false, ...o }] });
+  const task = (o: Record<string, unknown>) => pdoc({ tasks: [{ ...pdoc().tasks[0], ...o }] });
+
+  it("przyjmuje poprawny dokument, pusty i bez budżetu", () => {
+    expect(L.validatePlannerDoc(pdoc())).toBeNull();
+    expect(L.validatePlannerDoc(pdoc({ budget: null }))).toBeNull();
+    expect(L.validatePlannerDoc(pdoc({ items: [], tasks: [] }))).toBeNull();
+  });
+
+  it.each([
+    ["budżet ujemny", pdoc({ budget: -1 })],
+    ["budżet ułamkowy", pdoc({ budget: 1.5 })],
+    ["budżet tekstem", pdoc({ budget: "100" })],
+    ["wersja ujemna", pdoc({ version: -1 })],
+    ["items nie tablica", pdoc({ items: {} })],
+    ["tasks nie tablica", pdoc({ tasks: null })],
+    ["151 pozycji", pdoc({ items: Array.from({ length: 151 }, (_, i) => ({ ...pdoc().items[0], id: "i" + i })) })],
+    ["201 zadań", pdoc({ tasks: Array.from({ length: 201 }, (_, i) => ({ ...pdoc().tasks[0], id: "t" + i })) })],
+    ["id puste", item({ id: "" })],
+    ["id ze spacją", item({ id: "a b" })],
+    ["id powtórzone", pdoc({ items: [pdoc().items[0], pdoc().items[0]] })],
+    ["nazwa pusta", item({ name: "  " })],
+    ["nazwa 81", item({ name: "x".repeat(81) })],
+    ["kategoria 41", item({ category: "x".repeat(41) })],
+    ["usługodawca 81", item({ vendor: "x".repeat(81) })],
+    ["notatka 301", item({ note: "x".repeat(301) })],
+    ["sposób nieznany", item({ pricing: "x" })],
+    ["kwota ułamkowa", item({ amount: 1.5 })],
+    ["kwota ujemna", item({ amount: -1 })],
+    ["kwota za duża", item({ amount: 1000000001 })],
+    ["11 płatności", item({ payments: Array.from({ length: 11 }, () => ({ amount: 1, due: null, paid: false })) })],
+    ["płatność ujemna", pay({ amount: -1 })],
+    ["termin miesiąc 13", pay({ due: "2027-13-01" })],
+    ["termin 30 lutego", pay({ due: "2027-02-30" })],
+    ["termin po polsku", pay({ due: "1.03.2027" })],
+    ["paid tekstem", pay({ paid: "tak" })],
+    ["zadanie bez tytułu", task({ title: "" })],
+    ["tytuł 121", task({ title: "x".repeat(121) })],
+    ["termin zadania słowem", task({ due: "jutro" })],
+    ["kto 41", task({ who: "x".repeat(41) })],
+    ["done liczbą", task({ done: 1 })],
+    ["powtórzone id zadania", pdoc({ tasks: [pdoc().tasks[0], pdoc().tasks[0]] })],
+  ])("odrzuca: %s", (_, d) => {
+    expect(typeof L.validatePlannerDoc(d)).toBe("string");
+  });
+});

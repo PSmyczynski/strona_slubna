@@ -84,6 +84,7 @@ Potem wybierzcie **Wesele → Generuj brakujące kody**. Skrypt wpisze 7-znakowy
 4. Wklejcie go do `src/config/wedding.json` w polu `"apiUrl"` (w cudzysłowie), a następnie zbudujcie i opublikujcie stronę.
 
 **Po każdej zmianie skryptu** trzeba wdrożyć ponownie: **Wdróż → Zarządzaj wdrożeniami → ołówek → Wersja: Nowa wersja → Wdróż**. Adres URL pozostaje ten sam. Zmiana właściwości skryptu nie wymaga nowego wdrożenia.
+Zakładka **Planer** w panelu (budżet i zadania) też wymaga nowej wersji wdrożenia po wklejeniu nowego `Code.js` i `Logic.js`. Karta „Planer” w arkuszu tworzy się sama przy pierwszym zapisie (jeden blok JSON w A1 — czytelną kopię daje „Pobierz CSV” w panelu).
 
 ## 7. Co jest w arkuszu
 

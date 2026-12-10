@@ -500,7 +500,8 @@ function syncPhotoIndex_() {
 }
 
 // ---- Panel administratora ----
-// Protokół: POST {action:"admin", op, token?, ...} — login | list | save | delete | history.
+// Protokół: POST {action:"admin", op, token?, ...} — login | list | save | delete | history | hallGet | hallSave |
+// hallImage | settingsGet | settingsSave | plannerGet | plannerSave {doc} (planer: budżet i zadania, wersja jak plan sali).
 // Błędy: unauthorized | rate_limited | invalid (+message) | not_found | server.
 // Hasło: tylko solony skrót (ADMIN_PASSWORD_SALT / ADMIN_PASSWORD_HASH) i sekret tokenów (ADMIN_TOKEN_SECRET)
 // w Script Properties. Hasło i token nigdy nie są logowane ani zapisywane.
@@ -546,6 +547,10 @@ function handleAdmin_(body) {
       return jsonOut_({ ok: true, settings: settings_() });
     case "settingsSave":
       return adminSettingsSave_(body.jamUrl);
+    case "plannerGet":
+      return jsonOut_({ ok: true, doc: readJsonDoc_(SHEET_PLANNER) || { budget: null, items: [], tasks: [], version: 0 } });
+    case "plannerSave":
+      return adminPlannerSave_(body.doc);
   }
   return fail_("invalid", "Nieznana operacja");
 }
@@ -788,6 +793,7 @@ function adminHistory_(code) {
 
 var SHEET_HALL = "Plan sali";
 var SHEET_SONGS = "Piosenki";
+var SHEET_PLANNER = "Planer";
 var HALL_FOLDER = "Plan sali";
 var DAY_CACHE_SEC = 60;
 var MAX_CELL_CHARS = 50000; // limit znaków jednej komórki arkusza
@@ -805,15 +811,48 @@ function invalidateDay_() {
   CacheService.getScriptCache().remove(dayCacheKey_());
 }
 
-/** Dokument planu sali z A1 albo null (brak zakładki / pusty / zepsuty). */
-function readHallDoc_() {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_HALL);
+/** Dokument JSON z A1 zakładki albo null (brak zakładki / pusty / zepsuty). */
+function readJsonDoc_(sheetName) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
   if (!sheet) return null;
   try {
     return JSON.parse(String(sheet.getRange(1, 1).getValue() || "")) || null;
   } catch (err) {
     return null;
   }
+}
+
+function readHallDoc_() {
+  return readJsonDoc_(SHEET_HALL);
+}
+
+/**
+ * Zapis dokumentu z wersją do A1 zakładki — tylko gdy na serwerze jest wciąż wersja `incomingVersion`.
+ * Zwraca null (zapisano) albo gotową odpowiedź błędu.
+ */
+function saveVersionedDoc_(sheetName, saved, incomingVersion, tooBigMessage) {
+  var json = JSON.stringify(saved);
+  if (json.length > MAX_CELL_CHARS) return fail_("invalid", tooBigMessage);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return fail_("server", "Zajęte, spróbuj ponownie");
+  try {
+    var stored = readJsonDoc_(sheetName);
+    if (!hallVersionOk(stored ? stored.version : 0, incomingVersion)) return fail_("conflict");
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
+    sheet.getRange(1, 1).setValue(json);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return null;
+}
+
+function adminPlannerSave_(doc) {
+  var problem = validatePlannerDoc(doc);
+  if (problem) return fail_("invalid", problem);
+  var saved = { budget: doc.budget, items: doc.items, tasks: doc.tasks, version: doc.version + 1 };
+  return saveVersionedDoc_(SHEET_PLANNER, saved, doc.version, "Planer jest za duży") || jsonOut_({ ok: true, doc: saved });
 }
 
 /** Wszystkie nieusunięte zaproszenia jako osoby do posadzenia (z aktualnymi odpowiedziami). */
@@ -913,20 +952,8 @@ function adminHallSave_(doc) {
   var problem = validateHallDoc(doc);
   if (problem) return fail_("invalid", problem);
   var saved = { hall: doc.hall, assignments: doc.assignments, version: doc.version + 1 };
-  var json = JSON.stringify(saved);
-  if (json.length > MAX_CELL_CHARS) return fail_("invalid", "Plan sali jest za duży");
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) return fail_("server", "Zajęte, spróbuj ponownie");
-  try {
-    var stored = readHallDoc_();
-    if (!hallVersionOk(stored ? stored.version : 0, doc.version)) return fail_("conflict");
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName(SHEET_HALL) || ss.insertSheet(SHEET_HALL);
-    sheet.getRange(1, 1).setValue(json);
-    SpreadsheetApp.flush();
-  } finally {
-    lock.releaseLock();
-  }
+  var failed = saveVersionedDoc_(SHEET_HALL, saved, doc.version, "Plan sali jest za duży");
+  if (failed) return failed;
   invalidateDay_();
   return jsonOut_({ ok: true, doc: saved });
 }

@@ -643,7 +643,7 @@ describe("panel administratora", () => {
   });
   it("nowe operacje bez tokenu -> unauthorized", () => {
     const t = mk();
-    for (const op of ["hallGet", "hallSave", "hallImage", "settingsGet", "settingsSave"]) expect(t.adm(op).error).toBe("unauthorized");
+    for (const op of ["hallGet", "hallSave", "hallImage", "settingsGet", "settingsSave", "plannerGet", "plannerSave"]) expect(t.adm(op).error).toBe("unauthorized");
     expect(t.props.DJ_KEY).toBeUndefined();
   });
   it("plan sali: pusty = wersja 0; zapis podbija wersję; stara wersja -> conflict, nic nie ginie", () => {
@@ -660,6 +660,34 @@ describe("panel administratora", () => {
     expect(now.version).toBe(1);
     expect(now.assignments).toEqual({ "ABC2345:p1": { table: "t1", seat: 0 } });
     expect(t.adm("hallSave", { token, doc: hallDoc(1) }).doc.version).toBe(2);
+  });
+  const plannerDoc = (version: number, note = "", count = 1) => ({
+    version, budget: 9200000, tasks: [],
+    items: Array.from({ length: count }, (_, i) => ({ id: "i" + i, category: "Sala", name: "Sala Sarah", vendor: "", note,
+      pricing: "perGuest", amount: 38000, payments: [] })),
+  });
+  it("planer: pusty = wersja 0; zapis podbija wersję; stara wersja -> conflict", () => {
+    const t = mk();
+    const token = t.login();
+    expect(t.adm("plannerGet", { token }).doc).toEqual({ budget: null, items: [], tasks: [], version: 0 });
+    const a = t.adm("plannerSave", { token, doc: plannerDoc(0) });
+    expect(a.ok).toBe(true);
+    expect(a.doc.version).toBe(1);
+    expect(JSON.parse(t.sheets.tabs["Planer"][0][0] as string).version).toBe(1);
+    expect(t.adm("plannerGet", { token }).doc.items[0].name).toBe("Sala Sarah");
+    expect(t.adm("plannerSave", { token, doc: plannerDoc(0) })).toEqual({ ok: false, error: "conflict" });
+    expect(t.adm("plannerSave", { token, doc: plannerDoc(1) }).doc.version).toBe(2);
+  });
+  it("planer: zły dokument -> invalid z komunikatem; za duży -> „Planer jest za duży”", () => {
+    const t = mk();
+    const token = t.login();
+    const bad = plannerDoc(0);
+    bad.items[0].name = "";
+    const r = t.adm("plannerSave", { token, doc: bad });
+    expect(r.error).toBe("invalid");
+    expect(r.message).toBeTruthy();
+    expect(t.adm("plannerSave", { token, doc: plannerDoc(0, "x".repeat(300), 150) })).toEqual({ ok: false, error: "invalid", message: "Planer jest za duży" });
+    expect(t.sheets.tabs["Planer"]).toBeUndefined();
   });
   it("plan sali: zły dokument -> invalid z komunikatem", () => {
     const t = mk();
