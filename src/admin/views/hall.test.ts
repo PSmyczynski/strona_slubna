@@ -116,6 +116,69 @@ describe("plan sali", () => {
     expect(t2.x).toBeCloseTo(0.8);
     expect(t2.y).toBeCloseTo(0.5);
   });
+  it("znaczniki: dodaj, przeciągnij, zmień napis, usuń — zapis w hall.markers", async () => {
+    const { el, o } = await mount();
+    const svg = el.querySelector("svg")!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, x: 0, y: 0, toJSON() {} });
+    const fire = (type: string, target: Element, x: number, y: number) =>
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+    btn(el, "+ Wejście główne").click();
+    btn(el, "+ DJ").click();
+    expect([...svg.querySelectorAll("[data-marker] .hall-marker__label")].map((x) => x.textContent)).toEqual(["Wejście główne", "DJ"]);
+    // DJ jest zaznaczony: panel z napisem
+    const label = el.querySelector<HTMLInputElement>("[data-field=marker-label]")!;
+    label.value = "DJ Marek";
+    label.dispatchEvent(new Event("input"));
+    // przeciągnij wejście (0.5, 0.5) o 100 px w prawo i 50 w dół
+    fire("pointerdown", svg.querySelector("[data-marker] circle")!, 500, 250);
+    fire("pointermove", svg, 600, 300);
+    fire("pointerup", svg, 600, 300);
+    btn(el, "Zapisz plan").click();
+    await flush();
+    const saved = (o.save.mock.calls[0][0] as HallDoc).hall.markers!;
+    expect(saved.map((m) => [m.kind, m.label])).toEqual([["main", ""], ["dj", "DJ Marek"]]);
+    expect(saved[0].x).toBeCloseTo(0.6);
+    expect(saved[0].y).toBeCloseTo(0.6);
+    // klik bez ruchu → panel znacznika → usuń
+    fire("pointerdown", svg.querySelector("[data-marker] circle")!, 600, 300);
+    fire("pointerup", svg, 600, 300);
+    btn(el, "Usuń znacznik").click();
+    expect(svg.querySelectorAll("[data-marker]")).toHaveLength(1);
+    btn(el, "Zapisz plan").click();
+    await flush();
+    expect((o.save.mock.calls[1][0] as HallDoc).hall.markers!.map((m) => m.kind)).toEqual(["dj"]);
+  });
+  it("„Inne” pyta o nazwę (wymagana, najwyżej 20 znaków)", async () => {
+    const { el } = await mount();
+    btn(el, "+ Inne").click();
+    const dlg = document.querySelector(".adm-modal")!;
+    const input = dlg.querySelector<HTMLInputElement>("input")!;
+    expect(input.maxLength).toBe(20);
+    btn(dlg, "Dodaj").click();
+    expect(dlg.querySelector("[role=alert]")!.textContent).toContain("Wpisz nazwę");
+    input.value = "Fotobudka";
+    btn(dlg, "Dodaj").click();
+    expect(document.querySelector(".adm-modal")).toBeNull();
+    expect(el.querySelector("svg [data-marker] .hall-marker__label")!.textContent).toBe("Fotobudka");
+  });
+  it("plan bez pola markers wczytuje się jako []; przybliżanie w granicach 1×–4×", async () => {
+    const { el, o } = await mount();
+    const svg = el.querySelector("svg")!;
+    const full = "0 0 1000 666.6666666666666";
+    const zoom = (label: string) => el.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
+    expect(svg.getAttribute("viewBox")).toBe(full);
+    for (let i = 0; i < 8; i++) zoom("Przybliż");
+    expect(Number(svg.getAttribute("viewBox")!.split(" ")[2])).toBe(250);
+    btn(el, "+ Stół okrągły").click(); // przerysowanie zachowuje przybliżenie
+    expect(Number(svg.getAttribute("viewBox")!.split(" ")[2])).toBe(250);
+    btn(el, "Dopasuj").click();
+    expect(svg.getAttribute("viewBox")).toBe(full);
+    zoom("Oddal");
+    expect(svg.getAttribute("viewBox")).toBe(full);
+    btn(el, "Zapisz plan").click();
+    await flush();
+    expect((o.save.mock.calls[0][0] as HallDoc).hall.markers).toEqual([]);
+  });
   it("conflict przy zapisie: komunikat i odświeżenie planu z serwera", async () => {
     const { el, o } = await mount({ save: vi.fn().mockRejectedValue(new AdminError("conflict")) });
     btn(el, "+ Stół prostokątny").click();

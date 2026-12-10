@@ -444,6 +444,8 @@ var HALL_MAX_TABLES = 100;
 var HALL_MAX_SEATS = 30;
 var HALL_TABLE_ID_MAX = 40;
 var HALL_LABEL_MAX = 20;
+var HALL_MAX_MARKERS = 30;
+var HALL_MARKER_KINDS = { main: true, side: true, dj: true, bar: true, other: true };
 var SONG_HEADERS = ["Czas", "Kod", "Od kogo", "Utwór", "Zagrane", "Id"];
 
 /** weddingDate = Script Property WEDDING_DATE (RRRR-MM-DD); zły format lub brak = nigdy. */
@@ -502,6 +504,23 @@ function validateHallDoc(doc) {
     if (typeof t.rotated !== "boolean") return "Nieprawidłowy obrót stołu";
     if (!isInt(t.seats, 1, HALL_MAX_SEATS)) return "Stół może mieć 1–" + HALL_MAX_SEATS + " krzeseł";
     seatsOf[t.id] = t.seats;
+  }
+  // znaczniki (wejścia, DJ, bar…): opcjonalne — plany sprzed ich dodania nie mają pola
+  if (h.markers !== undefined) {
+    if (!Array.isArray(h.markers) || h.markers.length > HALL_MAX_MARKERS) return "Najwyżej " + HALL_MAX_MARKERS + " znaczników";
+    var markerIds = Object.create(null);
+    for (var k = 0; k < h.markers.length; k++) {
+      var m = h.markers[k];
+      if (!isObj(m)) return "Nieprawidłowy znacznik";
+      if (typeof m.id !== "string" || m.id === "" || m.id.length > HALL_TABLE_ID_MAX || m.id in markerIds) {
+        return "Nieprawidłowy lub powtórzony identyfikator znacznika";
+      }
+      markerIds[m.id] = true;
+      if (typeof m.kind !== "string" || !HALL_MARKER_KINDS.hasOwnProperty(m.kind)) return "Nieznany rodzaj znacznika";
+      if (typeof m.label !== "string" || m.label.length > HALL_LABEL_MAX) return "Nazwa znacznika: najwyżej " + HALL_LABEL_MAX + " znaków";
+      if (m.kind === "other" && !m.label.trim()) return "Znacznik „Inne” musi mieć nazwę";
+      if (!isNum(m.x, 0, 1) || !isNum(m.y, 0, 1)) return "Znacznik poza planem";
+    }
   }
   if (!isObj(doc.assignments)) return "Nieprawidłowe przypisania";
   var taken = Object.create(null);

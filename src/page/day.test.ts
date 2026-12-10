@@ -77,6 +77,33 @@ describe("renderHall", () => {
     dlg.querySelector<HTMLButtonElement>("button")!.click();
     expect(document.querySelector("dialog.hall-full")).toBeNull();
   });
+
+  it("znaczniki: domyślne napisy dla pustych, własny napis zostaje", () => {
+    const svg = renderHall({ ...hall, markers: [
+      { id: "m1", kind: "main", label: "", x: 0.5, y: 1 },
+      { id: "m2", kind: "bar", label: "", x: 0.9, y: 0.2 },
+      { id: "m3", kind: "other", label: "Fotobudka", x: 0.1, y: 0.1 },
+    ] }, []);
+    const labels = [...svg.querySelectorAll(".hall-marker__label")].map((x) => x.textContent);
+    expect(labels).toEqual(["Wejście główne", "Bar", "Fotobudka"]);
+    expect(svg.querySelector(".hall-marker--main")!.getAttribute("transform")).toBe("translate(500 625)");
+    expect(renderHall(hall, []).querySelector(".hall-marker")).toBeNull(); // plan bez pola markers
+  });
+
+  it("pełny ekran: przyciski + / − zmieniają viewBox powiększonej kopii", () => {
+    const svg = renderHall(hall, []);
+    document.body.append(svg);
+    svg.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const dlg = document.querySelector("dialog.hall-full")!;
+    const big = dlg.querySelector("svg")!;
+    const zoomBtn = (label: string) => dlg.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    zoomBtn(dayCopy.hall.zoomIn).click();
+    expect(big.getAttribute("viewBox")).not.toBe("0 0 1000 625");
+    zoomBtn(dayCopy.hall.zoomOut).click();
+    zoomBtn(dayCopy.hall.zoomOut).click();
+    expect(big.getAttribute("viewBox")).toBe("0 0 1000 625");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 1000 625"); // mały plan zostaje statyczny
+  });
 });
 
 describe("mountSeat", () => {

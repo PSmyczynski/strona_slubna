@@ -5,8 +5,11 @@ import { assignSeat, dropSeats, seatablePeople, unseatedCount } from "../seating
 import type { SeatablePerson } from "../seating";
 import { AdminError } from "../types";
 import type { AdminInvitation, HallDoc } from "../types";
-import type { Table } from "../../api/types";
+import type { HallMarker, Table } from "../../api/types";
 import { CHAIR_R, TABLE_DEPTH, hallImageUrl, seatPositions } from "../../page/hall";
+import { markerLabel, renderMarker } from "../../page/hall-view";
+import { attachZoom } from "../../page/hall-zoom";
+import { dayCopy } from "../../page/day-copy";
 import { resizeToJpeg, UnsupportedImageError } from "../../gallery/resize";
 
 export interface HallViewOptions {
@@ -29,6 +32,9 @@ function s(tag: string, attrs: Record<string, string | number>, ...kids: (Node |
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+/** jak HALL_MAX_MARKERS w apps-script/Logic.js */
+const MAX_MARKERS = 30;
+const MARKER_KINDS: HallMarker["kind"][] = ["main", "side", "dj", "bar", "other"];
 
 /** Wymiary obrazu z data URL (aspect rzutu). */
 const imageSize = (src: string) => new Promise<{ w: number; h: number }>((res, rej) => {
@@ -49,6 +55,7 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
   let dirty = false;
   let busy = false;
   let selected: string | null = null;
+  let marker: string | null = null; // zaznaczony znacznik (wyklucza zaznaczony stół)
   let localImage: string | null = null; // podgląd świeżo wgranego rzutu (miniatura z Dysku bywa gotowa dopiero po chwili)
 
   const el = h("div", { class: "adm-view adm-hall" });
@@ -64,6 +71,16 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
   svg.setAttribute("class", "adm-hall__svg");
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", t.nav.plan);
+  // przed obsługą przeciągania: przy drugim palcu zoom.pinching() jest już ustawione
+  const zoom = attachZoom(svg, () => ({ w: W, h: W / (doc?.hall.aspect ?? 1.5) }), "[data-table],[data-marker]");
+  const zoomBtn = (text: string, label: string, onclick: () => void) =>
+    h("button", { type: "button", class: "adm-btn adm-btn--small", "aria-label": label, title: label, onclick }, text);
+  const zoomBar = h("div", { class: "adm-hall__zoom" },
+    zoomBtn("+", c.zoomIn, () => zoom.zoomBy(1.5)),
+    zoomBtn("−", c.zoomOut, () => zoom.zoomBy(1 / 1.5)),
+    h("button", { type: "button", class: "adm-btn adm-btn--small", onclick: () => zoom.fit() }, c.zoomFit));
+  const markerBtns = MARKER_KINDS.map((k) =>
+    h("button", { type: "button", class: "adm-btn", onclick: () => (k === "other" ? askOther() : addMarker(k)) }, c.addMarker[k]));
   const side = h("aside", { class: "adm-card adm-hall__side" });
   let chairsBox = h("ul");
 
@@ -71,6 +88,7 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
   const seatKey = (table: string, seat: number) =>
     doc ? Object.keys(doc.assignments).find((k) => doc!.assignments[k].table === table && doc!.assignments[k].seat === seat) ?? null : null;
   const tableOf = (id: string | null) => doc?.hall.tables.find((x) => x.id === id) ?? null;
+  const markerOf = (id: string | null) => doc?.hall.markers?.find((x) => x.id === id) ?? null;
   const touch = () => { dirty = true; };
 
   /** Stan krzesła: osoba (lub brak), klasa i opis do panelu. */
@@ -87,7 +105,7 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
     if (!doc) return;
     const { aspect, imageId, tables } = doc.hall;
     const H = W / aspect;
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    zoom.apply();
     const map = byKey();
     const src = localImage ?? (imageId ? hallImageUrl(imageId) : null);
     const layers: SVGElement[] = [src
@@ -113,6 +131,14 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
       });
       layers.push(g);
     }
+    for (const m of doc.hall.markers ?? []) {
+      const g = renderMarker(m, W, H);
+      g.classList.add("adm-hall__marker");
+      g.classList.toggle("is-selected", m.id === marker);
+      g.setAttribute("data-marker", m.id);
+      g.prepend(s("circle", { r: 40, class: "adm-hall__hit" })); // większy cel dla palca
+      layers.push(g);
+    }
     svg.replaceChildren(...layers);
   }
 
@@ -128,6 +154,7 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
     saveBtn.textContent = busy ? c.saving : c.save;
     status.textContent = dirty ? c.unsaved : "";
     imageBtn.textContent = doc.hall.imageId ? c.imageChange : c.imageAdd;
+    for (const b of markerBtns) b.disabled = (doc.hall.markers?.length ?? 0) >= MAX_MARKERS;
     hint.textContent = doc.hall.imageId ? c.hint : `${c.noImage} ${c.hint}`;
   }
 
@@ -145,15 +172,39 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
   /** Zmiana pola stołu: przerysuj plan, licznik i krzesła, ale nie panel (fokus zostaje w polu). */
   const changed = () => { touch(); drawSvg(); drawBar(); drawChairs(); };
 
+  function drawMarkerSide(mk: HallMarker) {
+    const label = h("input", { type: "text", id: "hl-mlabel", class: "adm-input", maxlength: 20, "data-field": "marker-label",
+      autocomplete: "off", placeholder: dayCopy.hall.markers[mk.kind] });
+    label.value = mk.label;
+    label.addEventListener("input", () => {
+      if (mk.kind === "other" && !label.value.trim()) return; // „Inne” bez nazwy odrzuciłby serwer
+      mk.label = label.value;
+      touch(); drawSvg(); drawBar();
+    });
+    label.addEventListener("change", () => { label.value = mk.label; });
+    side.replaceChildren(
+      h("h2", { class: "adm-h2" }, markerLabel(mk)),
+      h("label", { for: "hl-mlabel", class: "adm-label" }, c.markerLabel), label,
+      h("div", { class: "adm-actions" },
+        h("button", { type: "button", class: "adm-btn", onclick: () => select(null) }, c.done),
+        h("button", { type: "button", class: "adm-btn adm-btn--danger-text", onclick: () => removeMarker(mk) }, c.markerRemove)));
+  }
+
   function drawSide() {
     if (!doc) return;
+    const mk = markerOf(marker);
+    if (mk) return drawMarkerSide(mk);
     const tb = tableOf(selected);
     if (!tb) {
+      const markers = doc.hall.markers ?? [];
       side.replaceChildren(h("h2", { class: "adm-h2" }, c.tables),
         doc.hall.tables.length
           ? h("ul", { class: "adm-hall__tables" }, ...doc.hall.tables.map((x) =>
             h("li", {}, h("button", { type: "button", class: "adm-btn adm-btn--small", onclick: () => select(x.id) }, c.table(x.label)))))
-          : h("p", { class: "adm-muted" }, c.noTables));
+          : h("p", { class: "adm-muted" }, c.noTables),
+        ...(markers.length ? [h("h2", { class: "adm-h2" }, c.markers),
+          h("ul", { class: "adm-hall__tables" }, ...markers.map((m) =>
+            h("li", {}, h("button", { type: "button", class: "adm-btn adm-btn--small", onclick: () => selectMarker(m.id) }, markerLabel(m)))))] : []));
       return;
     }
     const label = h("input", { type: "text", id: "hl-label", class: "adm-input", maxlength: 20, "data-field": "label", autocomplete: "off" });
@@ -200,7 +251,48 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
 
   function select(id: string | null) {
     selected = id;
+    marker = null;
     render();
+  }
+
+  function selectMarker(id: string) {
+    selected = null;
+    marker = id;
+    render();
+  }
+
+  function addMarker(kind: HallMarker["kind"], label = "") {
+    if (!doc || (doc.hall.markers ??= []).length >= MAX_MARKERS) return;
+    const id = `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    doc.hall.markers.push({ id, kind, label, x: 0.5, y: 0.5 });
+    touch();
+    selectMarker(id);
+  }
+
+  /** „+ Inne”: nazwa wymagana (bez niej serwer odrzuci plan). */
+  function askOther() {
+    const input = h("input", { type: "text", id: "hl-mname", class: "adm-input", maxlength: 20, autocomplete: "off", placeholder: c.markerNameHint });
+    const msg = h("p", { class: "adm-error", role: "alert" });
+    const ok = () => {
+      const name = input.value.trim();
+      if (!name) { msg.textContent = c.markerNameMissing; input.focus(); return; }
+      modal.close();
+      addMarker("other", name);
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ok(); } });
+    const modal = openModal(h("div", { class: "adm-stack" },
+      h("label", { for: "hl-mname", class: "adm-label" }, c.markerName), input, msg,
+      h("div", { class: "adm-actions" },
+        h("button", { type: "button", class: "adm-btn adm-btn--primary", onclick: ok }, c.markerAdd),
+        h("button", { type: "button", class: "adm-btn", onclick: () => modal.close() }, t.close))), c.markerName);
+    input.focus();
+  }
+
+  function removeMarker(mk: HallMarker) {
+    if (!doc) return;
+    doc.hall.markers = (doc.hall.markers ?? []).filter((x) => x.id !== mk.id);
+    touch();
+    select(null);
   }
 
   function addTable(shape: Table["shape"]) {
@@ -257,35 +349,42 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
   }
 
   // przeciąganie stołów: Pointer Events (mysz, dotyk, rysik); przechwycenie na całym SVG, bo grupy są przerysowywane
-  let drag: { id: string; seat: number | null; x0: number; y0: number; tx: number; ty: number; moved: boolean } | null = null;
+  // znaczniki tą samą drogą (marker: true); przeciąganie tła i dwa palce obsługuje attachZoom
+  let drag: { id: string; marker: boolean; seat: number | null; x0: number; y0: number; tx: number; ty: number; moved: boolean } | null = null;
+  const dragged = (d: NonNullable<typeof drag>) => (d.marker ? markerOf(d.id) : tableOf(d.id));
   svg.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || zoom.pinching()) return;
     const target = e.target as Element;
-    const tb = tableOf(target.closest("[data-table]")?.getAttribute("data-table") ?? null);
-    if (!tb || e.button > 0) return;
-    const seat = target.closest("[data-seat]")?.getAttribute("data-seat");
-    drag = { id: tb.id, seat: seat == null ? null : Number(seat), x0: e.clientX, y0: e.clientY, tx: tb.x, ty: tb.y, moved: false };
+    const mk = markerOf(target.closest("[data-marker]")?.getAttribute("data-marker") ?? null);
+    const item = mk ?? tableOf(target.closest("[data-table]")?.getAttribute("data-table") ?? null);
+    if (!item) return;
+    const seat = mk ? null : target.closest("[data-seat]")?.getAttribute("data-seat");
+    drag = { id: item.id, marker: !!mk, seat: seat == null ? null : Number(seat), x0: e.clientX, y0: e.clientY, tx: item.x, ty: item.y, moved: false };
     try { svg.setPointerCapture(e.pointerId); } catch { /* jsdom / stare przeglądarki */ }
     e.preventDefault();
   });
   svg.addEventListener("pointermove", (e) => {
-    const tb = drag && tableOf(drag.id);
-    if (!drag || !tb) return;
+    if (zoom.pinching()) { drag = null; return; } // drugi palec: przybliżanie zamiast przeciągania
+    const item = drag && dragged(drag);
+    if (!drag || !item) return;
     const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
     if (!drag.moved && Math.hypot(dx, dy) < 6) return; // drżenie palca to jeszcze kliknięcie
     const r = svg.getBoundingClientRect();
     if (!r.width || !r.height) return;
     drag.moved = true;
-    tb.x = clamp01(drag.tx + dx / r.width);
-    tb.y = clamp01(drag.ty + dy / r.height);
+    const z = zoom.view().z; // przy przybliżeniu ten sam ruch palca to mniejszy kawałek sali
+    item.x = clamp01(drag.tx + dx / r.width / z);
+    item.y = clamp01(drag.ty + dy / r.height / z);
     touch();
     drawSvg();
   });
   svg.addEventListener("pointerup", () => {
     const d = drag;
     drag = null;
-    const tb = d && tableOf(d.id);
-    if (!d || !tb) return;
+    if (!d || !dragged(d)) return;
     if (d.moved) { drawBar(); return; }
+    if (d.marker) return selectMarker(d.id);
+    const tb = tableOf(d.id)!;
     select(tb.id);
     if (d.seat !== null) pick(tb, d.seat);
   });
@@ -339,6 +438,7 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
     } finally {
       busy = false;
       if (doc && !tableOf(selected)) selected = null;
+      if (doc && !markerOf(marker)) marker = null;
       render();
     }
   }
@@ -347,6 +447,7 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
     el.replaceChildren(h("p", { class: "adm-loading", role: "status" }, t.loading));
     try {
       doc = structuredClone(await o.load()); // edytujemy własną kopię
+      doc.hall.markers ??= []; // plany sprzed znaczników
     } catch (x) {
       el.replaceChildren(h("div", { class: "adm-card" },
         h("p", { class: "adm-error", role: "alert" }, t.loadError, " ", adminErrorText(x)),
@@ -356,8 +457,10 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
     dirty = false;
     localImage = null;
     selected = null;
+    marker = null;
     err.textContent = "";
     reloadBtn.hidden = true;
+    zoom.fit();
     el.replaceChildren(
       h("div", { class: "adm-card adm-hall__bar" },
         h("div", { class: "adm-actions" },
@@ -365,9 +468,10 @@ export function createHallView(o: HallViewOptions): { el: HTMLElement; update(in
           h("button", { type: "button", class: "adm-btn", onclick: () => addTable("round") }, c.addRound),
           h("button", { type: "button", class: "adm-btn", onclick: () => addTable("rect") }, c.addRect),
           saveBtn, status),
+        h("div", { class: "adm-actions adm-hall__markers" }, ...markerBtns),
         err, reloadBtn, unseated),
       hint,
-      h("div", { class: "adm-hall__grid" }, h("div", { class: "adm-hall__stage" }, svg), side));
+      h("div", { class: "adm-hall__grid" }, h("div", { class: "adm-hall__stage" }, zoomBar, svg), side));
     render();
   }
 

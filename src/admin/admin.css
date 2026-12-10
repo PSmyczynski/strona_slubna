@@ -161,6 +161,21 @@ textarea.adm-input { resize: vertical; }
 .adm-hall__chair.is-taken text { fill: #fff; }
 .adm-hall__chair.is-declined circle:not(.adm-hall__hit) { fill: #f8e4e4; stroke: #8a1c1c; stroke-width: 3; stroke-dasharray: 4 3; }
 .adm-hall__chair.is-orphan circle:not(.adm-hall__hit) { fill: #fbf0d6; stroke: #b07a00; stroke-width: 3; stroke-dasharray: 4 3; }
+/* znaczniki (wejścia, DJ, bar, inne) — kształt z renderMarker (src/page/hall-view.ts), wygląd jak na stronie gościa */
+.adm-hall__marker { cursor: grab; }
+.adm-hall__marker circle.adm-hall__hit { fill: transparent; stroke: none; }
+.adm-hall__marker .hall-marker__pin { fill: var(--color-ivory); stroke: var(--color-green-deep); stroke-width: 3; }
+.adm-hall__marker.hall-marker--main .hall-marker__pin { stroke: var(--color-rose); stroke-width: 5; }
+.adm-hall__marker.is-selected .hall-marker__pin { fill: #fbf0d6; stroke: var(--color-rose); stroke-width: 6; }
+.adm-hall__marker .hall-marker__glyph { font-size: 22px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.adm-hall__marker .hall-marker__label {
+  font-family: var(--font-serif); font-size: 22px; font-weight: 700; fill: var(--color-green-deep); text-anchor: middle; dominant-baseline: central;
+  paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; pointer-events: none;
+}
+.adm-hall__markers { margin-top: .5rem; }
+.adm-hall__stage { position: relative; }
+.adm-hall__zoom { position: absolute; top: .8rem; right: .8rem; z-index: 1; display: flex; gap: .35rem; }
+.adm-hall__zoom .adm-btn { min-width: 44px; background: rgba(255, 255, 255, .92); }
 .adm-hall__side .adm-label:first-of-type { margin-top: 0; }
 .adm-hall__range { width: 100%; min-height: 44px; accent-color: var(--color-green); }
 .adm-hall__tables { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
