@@ -155,16 +155,28 @@ function validateResponse(r, inv) {
     }
   }
 
+  // poprawiny niezależne od wesela; who = odpowiedź każdej osoby ("+1" tylko z imieniem osoby towarzyszącej)
   if (r.afterParty != null) {
-    if (typeof r.afterParty !== "object" || typeof r.afterParty.wanted !== "boolean") return "Nieprawidłowe poprawiny";
-    if (r.afterParty.wanted) {
-      if (!inv.afterParty) return "To zaproszenie nie obejmuje poprawin";
-      if (!anyPresent) return "Poprawiny bez obecnych gości";
-      var present = inv.people.filter(function (p) {
-        return att[p.id] === true;
-      }).length;
-      var withCompanion = inv.plusOne && typeof r.companion === "string" && r.companion.trim() !== "" ? 1 : 0;
-      if (!isInt(r.afterParty.persons, 1, present + withCompanion)) return "Nieprawidłowa liczba osób na poprawiny";
+    var ap = r.afterParty;
+    if (typeof ap !== "object" || typeof ap.wanted !== "boolean") return "Nieprawidłowe poprawiny";
+    if (ap.wanted && !inv.afterParty) return "To zaproszenie nie obejmuje poprawin";
+    var withCompanion = inv.plusOne && typeof r.companion === "string" && r.companion.trim() !== "" ? 1 : 0;
+    if (ap.who != null) {
+      if (typeof ap.who !== "object" || Array.isArray(ap.who)) return "Nieprawidłowe poprawiny";
+      var keys = Object.keys(ap.who);
+      var yes = 0;
+      for (var k = 0; k < keys.length; k++) {
+        var key = keys[k];
+        var isPerson = inv.people.some(function (p) {
+          return p.id === key;
+        });
+        if (!isPerson && !(key === "+1" && withCompanion)) return "Nieznana osoba na poprawinach: " + key;
+        if (typeof ap.who[key] !== "boolean") return "Poprawiny muszą być tak/nie";
+        if (ap.who[key]) yes++;
+      }
+      if (ap.persons !== yes || ap.wanted !== (yes > 0)) return "Nieprawidłowa liczba osób na poprawiny";
+    } else if (ap.wanted && !isInt(ap.persons, 1, inv.people.length + withCompanion)) {
+      return "Nieprawidłowa liczba osób na poprawiny";
     }
   }
 
@@ -281,8 +293,22 @@ function normalizeResponse(r, inv) {
       : { wanted: false, persons: 0, notes: "" };
   }
   var afterParty = null;
-  if (r.afterParty) {
-    afterParty = r.afterParty.wanted && anyPresent ? { wanted: true, persons: r.afterParty.persons } : { wanted: false, persons: 0 };
+  if (r.afterParty && r.afterParty.who) {
+    var who = {};
+    var yes = 0;
+    var ids = inv.people.map(function (p) {
+      return p.id;
+    });
+    if (companion) ids.push("+1");
+    ids.forEach(function (id) {
+      if (typeof r.afterParty.who[id] !== "boolean") return;
+      who[id] = r.afterParty.who[id];
+      if (who[id]) yes++;
+    });
+    afterParty = { wanted: yes > 0, persons: yes, who: who };
+  } else if (r.afterParty) {
+    // stara postać (bez who) — sama liczba osób
+    afterParty = r.afterParty.wanted ? { wanted: true, persons: r.afterParty.persons } : { wanted: false, persons: 0 };
   }
   return {
     attendance: attendance,

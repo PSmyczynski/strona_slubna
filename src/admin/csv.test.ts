@@ -34,6 +34,12 @@ describe("toCsv", () => {
     expect(f.slice(12, 15)).toEqual(["dostawka", "Tak", "3"]);
     expect(f[17]).toBe("https://x.pl/?z=K7M2PQX");
   });
+  it("Osoby poprawiny: imiona z who (stare odpowiedzi — liczba)", () => {
+    const row = toCsv([inv({ plusOne: true, response: {
+      attendance: { p1: false, p2: true }, companion: "Kasia", bus: null, lodging: null,
+      afterParty: { wanted: true, persons: 2, who: { p1: true, p2: false, "+1": true } }, notes: "" } })]).split("\r\n")[1];
+    expect(row.split(";").slice(13, 15)).toEqual(["Tak", "Anna, Kasia"]);
+  });
   it("neutralizuje formuły arkusza", () => {
     expect(toCsv([inv({ envelopeName: "=HYPERLINK(1)" })])).toContain(";'=HYPERLINK(1);");
   });

@@ -16,7 +16,7 @@ export function initialState(inv: Invitation): RsvpResponse {
       companion: r.companion,
       bus: r.bus ? { ...r.bus } : null,
       lodging: r.lodging ? { ...r.lodging } : null,
-      afterParty: r.afterParty ? { ...r.afterParty } : null,
+      afterParty: r.afterParty ? { ...r.afterParty, who: { ...r.afterParty.who } } : null,
       notes: r.notes,
     };
   }
@@ -47,6 +47,16 @@ export function validate(
     if (typeof att[p.id] !== "boolean") errors[`attendance.${p.id}`] = copy.rsvp.errAttendance(p.name);
   }
   const any = attendingCount(state, inv) > 0;
+  // poprawiny niezależne od wesela (można nie przyjść na wesele, a przyjść na poprawiny)
+  if (inv.afterParty) {
+    const who = state.afterParty?.who ?? {};
+    for (const p of inv.people) {
+      if (typeof who[p.id] !== "boolean") errors[`afterParty.${p.id}`] = copy.rsvp.errAfterParty(p.name);
+    }
+    if (any && inv.plusOne && state.companion != null && typeof who["+1"] !== "boolean") {
+      errors["afterParty.+1"] = copy.rsvp.errAfterPartyCompanion;
+    }
+  }
   if (!any) {
     if ((state.notes ?? "").length > MAX_NOTES) errors.notes = copy.rsvp.errTooLong;
     return errors;
@@ -78,16 +88,11 @@ export function validate(
       if ((l.notes ?? "").length > MAX_NOTES) errors["lodging.notes"] = copy.rsvp.errTooLong;
     }
   }
-  if (inv.afterParty) {
-    const a = state.afterParty;
-    if (!a) errors["afterParty.wanted"] = group ? copy.rsvp.errAfterParty : copy.rsvp.errAfterPartySingle;
-    else if (a.wanted && !isInt(a.persons, 1, max)) errors["afterParty.persons"] = copy.rsvp.errPersons;
-  }
   if ((state.notes ?? "").length > MAX_NOTES) errors.notes = copy.rsvp.errTooLong;
   return errors;
 }
 
-/** Odpowiedź do wysłania: bez gości → brak dodatków; bez +1 / autobusu / noclegu / poprawin → null. */
+/** Odpowiedź do wysłania: bez gości → brak dodatków (poprawiny osobno); bez +1 / autobusu / noclegu / flagi poprawin → null. */
 export function normalize(state: Partial<RsvpResponse>, inv: Invitation): RsvpResponse {
   const attendance: Record<string, boolean> = {};
   for (const p of inv.people) attendance[p.id] = state.attendance?.[p.id] === true;
@@ -109,8 +114,13 @@ export function normalize(state: Partial<RsvpResponse>, inv: Invitation): RsvpRe
       : { wanted: false, persons: 0, notes: "" };
   }
   let afterParty: RsvpResponse["afterParty"] = null;
-  if (any && inv.afterParty && state.afterParty) {
-    afterParty = state.afterParty.wanted ? { wanted: true, persons: state.afterParty.persons } : { wanted: false, persons: 0 };
+  if (inv.afterParty) {
+    const who: Record<string, boolean> = {};
+    for (const id of [...inv.people.map((p) => p.id), ...(companion ? ["+1"] : [])]) {
+      if (typeof state.afterParty?.who?.[id] === "boolean") who[id] = state.afterParty.who[id];
+    }
+    const persons = Object.values(who).filter(Boolean).length;
+    afterParty = { wanted: persons > 0, persons, who };
   }
   return { attendance, companion, bus, lodging, afterParty, notes: (state.notes ?? "").trim() };
 }

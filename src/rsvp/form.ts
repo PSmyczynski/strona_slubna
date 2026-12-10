@@ -5,6 +5,7 @@ import { copy } from "../copy";
 import { longDate } from "../page/format";
 import "./rsvp.css";
 import { telHref } from "../page/format";
+import { addDays } from "../page/stage";
 import { attendingCount, initialState, isClosed, MAX_NAME, MAX_NOTES, maxGuests, normalize, validate } from "./model";
 
 export interface RsvpOptions {
@@ -14,6 +15,8 @@ export interface RsvpOptions {
   deadline: string | null;
   now: Date;
   contact: WeddingConfig["contact"];
+  /** data ślubu (config.date) — tylko do etykiet „Wesele 18.08” / „Poprawiny 19.08” */
+  date?: string;
 }
 
 function h<K extends keyof HTMLElementTagNameMap>(
@@ -38,7 +41,7 @@ function deadlineLabel(deadline: string | null): string | null {
 let uid = 0;
 
 export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
-  const { invitation: inv, api, stops, deadline, now, contact } = opts;
+  const { invitation: inv, api, stops, deadline, now, contact, date } = opts;
   const state: RsvpResponse = initialState(inv);
   /** zwracamy się do kilku osób z zaproszenia („Potwierdźcie”, „Wasza odpowiedź”) */
   const couple = inv.people.length > 1;
@@ -86,7 +89,10 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       lines.push(sent.lodging.wanted ? copy.rsvp.lodgingSummary(sent.lodging.persons) : copy.rsvp.lodgingNo);
     }
     if (sent.afterParty) {
-      lines.push(sent.afterParty.wanted ? copy.rsvp.afterPartySummary(sent.afterParty.persons) : copy.rsvp.afterPartyNo);
+      const who = sent.afterParty.who ?? {};
+      const names = inv.people.filter((p) => who[p.id]).map((p) => p.name);
+      if (who["+1"] && sent.companion) names.push(sent.companion);
+      lines.push(copy.rsvp.afterPartySummary(names));
     }
     const change = h("button", { type: "button", class: "rsvp-change" }, copy.rsvp.change);
     change.addEventListener("click", () => {
@@ -142,13 +148,49 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       ),
     );
 
-    // ---- obecność
+    // ---- poprawiny: osobne pytanie przy każdej osobie (id osoby albo "+1"), widoczne od początku
+    const dayMonth = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+    const afterPartyQuestion = (id: string): HTMLElement => {
+      const cur = state.afterParty?.who?.[id];
+      const [yes, yesIn] = tile(`ap-${id}`, "yes", copy.rsvp.afterPartyYes, cur === true);
+      const [no, noIn] = tile(`ap-${id}`, "no", copy.rsvp.afterPartyNo, cur === false);
+      const answer = (v: boolean) => () => {
+        state.afterParty ??= { wanted: false, persons: 0 };
+        state.afterParty.who = { ...state.afterParty.who, [id]: v };
+        changed();
+      };
+      yesIn.addEventListener("change", answer(true));
+      noIn.addEventListener("change", answer(false));
+      return h(
+        "fieldset",
+        { class: "sub" },
+        h("legend", { class: "qt" }, copy.rsvp.afterPartyDay(date ? dayMonth(addDays(date, 1)) : null)),
+        h("div", { class: "tiles small" }, yes, no),
+        errEl(`afterParty.${id}`, yesIn),
+      );
+    };
+
+    // ---- obecność (z flagą poprawin: dwa pytania pod imieniem)
     for (const p of inv.people) {
       const cur = state.attendance[p.id];
       const [yes, yesIn] = tile(`att-${p.id}`, "yes", copy.rsvp.yes, cur === true);
       const [no, noIn] = tile(`att-${p.id}`, "no", copy.rsvp.no, cur === false);
       const err = errEl(`attendance.${p.id}`, yesIn);
-      const group = h("fieldset", { class: "q" }, h("legend", { class: "lab" }, p.name), h("div", { class: "tiles" }, yes, no), err);
+      const group = inv.afterParty
+        ? h(
+            "fieldset",
+            { class: "q" },
+            h("legend", { class: "lab" }, p.name),
+            h(
+              "fieldset",
+              { class: "sub" },
+              h("legend", { class: "qt" }, copy.rsvp.weddingDay(date ? dayMonth(date) : null)),
+              h("div", { class: "tiles" }, yes, no),
+              err,
+            ),
+            afterPartyQuestion(p.id),
+          )
+        : h("fieldset", { class: "q" }, h("legend", { class: "lab" }, p.name), h("div", { class: "tiles" }, yes, no), err);
       yesIn.addEventListener("change", () => {
         state.attendance[p.id] = true;
         changed();
@@ -185,6 +227,7 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
         h("label", { for: cInput.id }, copy.rsvp.companionName),
         cInput,
         err,
+        ...(inv.afterParty ? [afterPartyQuestion("+1")] : []),
       );
       check.addEventListener("change", () => {
         state.companion = check.checked ? cInput.value : null;
@@ -289,39 +332,6 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
       );
     }
 
-    // ---- poprawiny (jak nocleg: tak/nie + liczba osób)
-    let afterPartyDetails: HTMLElement | null = null;
-    let afterPartySel: HTMLSelectElement | null = null;
-    if (inv.afterParty) {
-      const [yes, yesIn] = tile("after-party", "yes", copy.rsvp.yesShort, state.afterParty?.wanted === true);
-      const [no, noIn] = tile("after-party", "no", copy.rsvp.noAfterParty, state.afterParty?.wanted === false);
-      const [personsRow, pSel] = select("after-party-persons", copy.rsvp.afterPartyPersons);
-      afterPartySel = pSel;
-      afterPartyDetails = h("div", { class: "sub" }, personsRow, errEl("afterParty.persons", pSel));
-      pSel.addEventListener("change", () => {
-        if (state.afterParty) state.afterParty.persons = Number(pSel.value);
-        changed();
-      });
-      yesIn.addEventListener("change", () => {
-        state.afterParty = { wanted: true, persons: state.afterParty?.persons ?? 0 };
-        changed();
-      });
-      noIn.addEventListener("change", () => {
-        state.afterParty = { wanted: false, persons: 0 };
-        changed();
-      });
-      extras.append(
-        h(
-          "fieldset",
-          { class: "q" },
-          h("legend", { class: "qt" }, plural ? copy.rsvp.afterPartyQuestion : copy.rsvp.afterPartyQuestionSingle),
-          h("div", { class: "tiles small" }, yes, no),
-          errEl("afterParty.wanted", yesIn),
-          afterPartyDetails,
-        ),
-      );
-    }
-
     // ---- uwagi + wysyłka
     const notes = h("textarea", {
       name: "notes",
@@ -368,14 +378,6 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
         if (state.lodging && wanted) {
           if (state.lodging.persons < 1 || state.lodging.persons > max) state.lodging.persons = max;
           fillSelect(personsSel, max, state.lodging.persons);
-        }
-      }
-      if (afterPartyDetails && afterPartySel) {
-        const wanted = state.afterParty?.wanted === true;
-        afterPartyDetails.hidden = !wanted;
-        if (state.afterParty && wanted) {
-          if (state.afterParty.persons < 1 || state.afterParty.persons > max) state.afterParty.persons = max;
-          fillSelect(afterPartySel, max, state.afterParty.persons);
         }
       }
     }

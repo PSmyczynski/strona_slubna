@@ -17,7 +17,8 @@ export interface Summary {
   undeclaredInvitations: number;
   bus: { total: number; byStop: { stop: string; seats: number; who: string[] }[] };
   lodging: { total: number; list: { envelopeName: string; persons: number; notes: string }[] };
-  afterParty: { total: number; list: { envelopeName: string; persons: number }[] };
+  /** names: kto z zaproszenia (null = stara odpowiedź bez `who`, sama liczba) */
+  afterParty: { total: number; list: { envelopeName: string; persons: number; names: string[] | null }[] };
   remarks: { envelopeName: string; text: string }[];
   lastResponseAt: string | null;
 }
@@ -79,7 +80,7 @@ export function summarize(invs: AdminInvitation[]): Summary {
     }
     if (r.afterParty?.wanted) {
       afterTotal += r.afterParty.persons;
-      afterList.push({ envelopeName: inv.envelopeName, persons: r.afterParty.persons });
+      afterList.push({ envelopeName: inv.envelopeName, persons: r.afterParty.persons, names: afterPartyNames(inv) });
     }
     if (r.notes.trim()) remarks.push({ envelopeName: inv.envelopeName, text: r.notes.trim() });
     const at = inv.respondedAt ?? r.submittedAt ?? null;
@@ -95,6 +96,16 @@ export function summarize(invs: AdminInvitation[]): Summary {
     afterParty: { total: afterTotal, list: afterList },
     remarks, lastResponseAt: last,
   };
+}
+
+/** Imiona osób na poprawinach (z `who`; "+1" = osoba towarzysząca); null = odpowiedź bez `who`. */
+export function afterPartyNames(inv: AdminInvitation): string[] | null {
+  const r = inv.response;
+  const who = r?.afterParty?.who;
+  if (!r || !who) return null;
+  const names = inv.slots.filter((s, i) => s.trim() && who[`p${i + 1}`] === true).map((s) => s.trim());
+  if (who["+1"] === true && r.companion?.trim()) names.push(r.companion.trim());
+  return names;
 }
 
 /** Imiona osób z zajętych slotów, które w odpowiedzi mają podaną wartość (true = będą, false = nie będą). */

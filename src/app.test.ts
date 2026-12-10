@@ -380,7 +380,7 @@ describe("etapy strony", () => {
     expect(visible(root)).toContain("afterParty");
     expect(text(root.querySelector("[data-section=afterParty]"))).toContain("Obiad i ognisko");
     expect(apLine()).toBe(true);
-    expect(root.querySelector("[data-section=rsvp] input[name=after-party]")).not.toBeNull();
+    expect(root.querySelector("[data-section=rsvp] input[name=ap-p1]")).not.toBeNull();
 
     root.replaceChildren();
     const pub = startApp({ signal: teardown.signal, root, search: "", config: ap, api, now });

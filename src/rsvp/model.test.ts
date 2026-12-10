@@ -109,26 +109,43 @@ describe("validate — komunikaty w liczbie pojedynczej dla jednej osoby", () =>
   });
 });
 
-describe("poprawiny (flaga afterParty w zaproszeniu)", () => {
+describe("poprawiny (flaga afterParty w zaproszeniu) — osobno dla każdej osoby", () => {
   const ap = inv({ afterParty: true });
-  it("brak odpowiedzi przy fladze → błąd afterParty.wanted; bez flagi nie pytamy", () => {
-    expect(validate(base(), ap, [])["afterParty.wanted"]).toBe(copy.rsvp.errAfterParty);
-    expect(validate(base(), inv(), [])["afterParty.wanted"]).toBeUndefined();
+  const who = (w: Record<string, boolean>) => ({ wanted: false, persons: 0, who: w });
+  it("brak odpowiedzi osoby przy fladze → błąd afterParty.<id> z imieniem; bez flagi nie pytamy", () => {
+    const e = validate({ ...base(), afterParty: who({ p1: true }) }, ap, []);
+    expect(e["afterParty.p2"]).toBe(copy.rsvp.errAfterParty("Marek"));
+    expect(e["afterParty.p1"]).toBeUndefined();
+    expect(validate(base(), inv(), [])["afterParty.p1"]).toBeUndefined();
   });
-  it("persons > liczby obecnych (+ towarzysząca) → błąd; w granicy ok", () => {
-    expect(validate({ ...base(), afterParty: { wanted: true, persons: 3 } }, ap, [])["afterParty.persons"]).toBeTruthy();
-    const ok = validate({ ...base(), companion: "Ola", afterParty: { wanted: true, persons: 3 } }, ap, []);
-    expect(ok["afterParty.persons"]).toBeUndefined();
+  it("osoba towarzysząca (zaznaczona) też odpowiada; bez niej pytania nie ma", () => {
+    const s = { ...base(), companion: "Ola", afterParty: who({ p1: true, p2: false }) };
+    expect(validate(s, ap, [])["afterParty.+1"]).toBe(copy.rsvp.errAfterPartyCompanion);
+    expect(validate({ ...s, afterParty: who({ p1: true, p2: false, "+1": true }) }, ap, [])["afterParty.+1"]).toBeUndefined();
+    expect(validate({ ...s, companion: null }, ap, [])["afterParty.+1"]).toBeUndefined();
   });
-  it("nikt nie przychodzi → pytanie o poprawiny niewymagane", () => {
+  it("nikt nie przychodzi na wesele → poprawiny nadal wymagane (wolno: nie na wesele, tak na poprawiny)", () => {
     const s = { attendance: { p1: false, p2: false }, companion: null, bus: null, lodging: null, notes: "" };
-    expect(validate(s, inv({ afterParty: true, bus: false, lodging: false }), [])).toEqual({});
+    const i = inv({ afterParty: true, bus: false, lodging: false });
+    expect(Object.keys(validate(s, i, [])).sort()).toEqual(["afterParty.p1", "afterParty.p2"]);
+    const ok = { ...s, afterParty: who({ p1: true, p2: false }) };
+    expect(validate(ok, i, [])).toEqual({});
+    expect(normalize(ok, i).afterParty).toEqual({ wanted: true, persons: 1, who: { p1: true, p2: false } });
   });
-  it("normalize: „nie” → zera; bez flagi → null; initialState czyta zapisaną odpowiedź", () => {
-    expect(normalize({ ...base(), afterParty: { wanted: false, persons: 2 } }, ap).afterParty).toEqual({ wanted: false, persons: 0 });
-    expect(normalize({ ...base(), afterParty: { wanted: true, persons: 2 } }, ap).afterParty).toEqual({ wanted: true, persons: 2 });
-    expect(normalize({ ...base(), afterParty: { wanted: true, persons: 2 } }, inv()).afterParty).toBeNull();
-    const resp = { attendance: { p1: true }, companion: null, bus: null, lodging: null, notes: "", afterParty: { wanted: true, persons: 1 } };
-    expect(initialState(inv({ response: resp })).afterParty).toEqual({ wanted: true, persons: 1 });
+  it("normalize: persons = liczba „tak”, wanted = persons > 0; +1 tylko z osobą towarzyszącą; bez flagi → null", () => {
+    expect(normalize({ ...base(), afterParty: who({ p1: false, p2: false }) }, ap).afterParty)
+      .toEqual({ wanted: false, persons: 0, who: { p1: false, p2: false } });
+    expect(normalize({ ...base(), companion: " Ola ", afterParty: who({ p1: true, p2: false, "+1": true, x: true }) }, ap).afterParty)
+      .toEqual({ wanted: true, persons: 2, who: { p1: true, p2: false, "+1": true } });
+    expect(normalize({ ...base(), companion: null, afterParty: who({ p1: true, p2: true, "+1": true }) }, ap).afterParty)
+      .toEqual({ wanted: true, persons: 2, who: { p1: true, p2: true } });
+    expect(normalize({ ...base(), afterParty: who({ p1: true }) }, inv()).afterParty).toBeNull();
+  });
+  it("initialState kopiuje who (nie współdzieli obiektu z zapisaną odpowiedzią)", () => {
+    const w = { p1: true };
+    const resp = { attendance: { p1: true }, companion: null, bus: null, lodging: null, notes: "", afterParty: { wanted: true, persons: 1, who: w } };
+    const st = initialState(inv({ response: resp }));
+    expect(st.afterParty).toEqual({ wanted: true, persons: 1, who: { p1: true } });
+    expect(st.afterParty!.who).not.toBe(w);
   });
 });

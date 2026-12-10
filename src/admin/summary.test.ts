@@ -76,7 +76,7 @@ describe("bez deklaracji (osoby dodane po odpowiedzi)", () => {
 
 describe("poprawiny", () => {
   it("liczy osoby i listę z odpowiedzi (wanted)", () => {
-    const r = (ap: { wanted: boolean; persons: number } | null) =>
+    const r = (ap: { wanted: boolean; persons: number; who?: Record<string, boolean> } | null) =>
       ({ attendance: { p1: true }, companion: null, bus: null, lodging: null, notes: "", afterParty: ap });
     const s = summarize([
       { ...invs[3], afterParty: true, response: r({ wanted: true, persons: 2 }) },
@@ -84,7 +84,12 @@ describe("poprawiny", () => {
       { ...invs[2], afterParty: true },
     ]);
     expect(s.afterParty.total).toBe(2);
-    expect(s.afterParty.list).toEqual([{ envelopeName: "Jan", persons: 2 }]);
+    expect(s.afterParty.list).toEqual([{ envelopeName: "Jan", persons: 2, names: null }]);
     expect(summarize(invs).afterParty.total).toBe(0);
+  });
+  it("imiona z who (osoba towarzysząca jako „+1”); bez who → names null", () => {
+    const resp = { ...invs[0].response!, afterParty: { wanted: true, persons: 2, who: { p1: false, p2: true, "+1": true } } };
+    const s = summarize([{ ...invs[0], afterParty: true, response: resp }]);
+    expect(s.afterParty.list).toEqual([{ envelopeName: "Anna i Tomek", persons: 2, names: ["Tomek", "Ola"] }]);
   });
 });

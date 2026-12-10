@@ -415,24 +415,45 @@ describe("poprawiny w zaproszeniu i RSVP", () => {
     expect(L.validateInvitationInput({ ...good, afterParty: true })).toBeNull();
     expect(L.validateInvitationInput({ ...good, afterParty: "TAK" })).toEqual(expect.any(String));
   });
-  it("validateResponse: poprawiny tylko z flagą, osoby 1…obecni (+ towarzysząca)", () => {
-    const r = { ...okResp(), afterParty: { wanted: true, persons: 2 } };
+  it("validateResponse: who — tylko znane osoby (+1 z osobą towarzyszącą), tak/nie, persons = liczba „tak”", () => {
+    const r = (who: unknown, persons: number, wanted = persons > 0) => ({ ...okResp(), afterParty: { wanted, persons, who } });
+    expect(L.validateResponse(r({ p1: true, p2: false, p3: true }, 2), ap)).toBeNull();
+    expect(L.validateResponse(r({ p1: true }, 2), ap)).toEqual(expect.any(String)); // persons ≠ liczba true
+    expect(L.validateResponse(r({ p1: true }, 1, false), ap)).toEqual(expect.any(String)); // wanted ≠ persons > 0
+    expect(L.validateResponse(r({ p9: true }, 1), ap)).toEqual(expect.any(String));
+    expect(L.validateResponse(r({ constructor: true }, 1), ap)).toEqual(expect.any(String));
+    expect(L.validateResponse(r({ p1: "tak" }, 0), ap)).toEqual(expect.any(String));
+    expect(L.validateResponse(r([true], 1), ap)).toEqual(expect.any(String));
+    expect(L.validateResponse(r({ "+1": true }, 1), { ...ap, plusOne: true })).toEqual(expect.any(String)); // bez imienia
+    expect(L.validateResponse({ ...r({ "+1": true }, 1), companion: "Jan" }, { ...ap, plusOne: true })).toBeNull();
+    expect(L.validateResponse(r({ p1: true }, 1), inv)).toEqual(expect.any(String)); // bez flagi
+    expect(L.validateResponse(r({ p1: false }, 0), inv)).toBeNull();
+    // nikt na weselu, ktoś na poprawinach — dozwolone
+    const none = { attendance: { p1: false, p2: false, p3: false }, companion: null, bus: null, lodging: null, notes: "" };
+    expect(L.validateResponse({ ...none, afterParty: { wanted: true, persons: 1, who: { p3: true } } }, ap)).toBeNull();
+  });
+  it("validateResponse: stara postać bez who — 1…osoby z zaproszenia (+ towarzysząca), bez wymogu obecności na weselu", () => {
+    const r = { ...okResp(), afterParty: { wanted: true, persons: 3 } };
     expect(L.validateResponse(r, ap)).toBeNull();
     expect(L.validateResponse(r, inv)).toEqual(expect.any(String)); // bez flagi
-    expect(L.validateResponse({ ...r, afterParty: { wanted: true, persons: 3 } }, ap)).toEqual(expect.any(String)); // 2 obecnych
+    expect(L.validateResponse({ ...r, afterParty: { wanted: true, persons: 4 } }, ap)).toEqual(expect.any(String));
     expect(L.validateResponse({ ...r, afterParty: { wanted: true, persons: 0 } }, ap)).toEqual(expect.any(String));
-    const withComp = { ...r, companion: "Jan", afterParty: { wanted: true, persons: 3 } };
-    expect(L.validateResponse(withComp, { ...ap, plusOne: true })).toBeNull();
+    expect(L.validateResponse({ ...r, companion: "Jan", afterParty: { wanted: true, persons: 4 } }, { ...ap, plusOne: true })).toBeNull();
     expect(L.validateResponse({ ...okResp(), afterParty: { wanted: false, persons: 0 } }, inv)).toBeNull();
     expect(L.validateResponse({ ...okResp(), afterParty: { wanted: "tak" } }, ap)).toEqual(expect.any(String));
   });
-  it("normalizeResponse i responseToRow: 2 kolumny za JSON", () => {
-    const r = { ...okResp(), afterParty: { wanted: true, persons: 2, evil: 1 } };
+  it("normalizeResponse i responseToRow: who oczyszczone, 2 kolumny za JSON (liczba osób)", () => {
+    const r = { ...okResp(), afterParty: { wanted: true, persons: 2, who: { p1: true, p2: false, p3: true }, evil: 1 } };
     const n = L.normalizeResponse(r, ap);
-    expect(n.afterParty).toEqual({ wanted: true, persons: 2 });
+    expect(n.afterParty).toEqual({ wanted: true, persons: 2, who: { p1: true, p2: false, p3: true } });
+    // +1 odpada razem z osobą towarzyszącą (nikt na weselu) — persons przeliczone
+    const none = { attendance: { p1: false, p2: false, p3: false }, companion: "Jan", bus: null, lodging: null, notes: "",
+      afterParty: { wanted: true, persons: 2, who: { p1: true, "+1": true } } };
+    expect(L.normalizeResponse(none, { ...ap, plusOne: true }).afterParty).toEqual({ wanted: true, persons: 1, who: { p1: true } });
+    expect(L.normalizeResponse({ ...okResp(), afterParty: { wanted: true, persons: 2 } }, ap).afterParty).toEqual({ wanted: true, persons: 2 });
     expect(L.normalizeResponse(okResp(), ap).afterParty).toBeNull();
     const row = L.responseToRow("ABC2345", n, ap, new Date());
-    expect(JSON.parse(row[14]).afterParty.persons).toBe(2);
+    expect(JSON.parse(row[14]).afterParty.who).toEqual({ p1: true, p2: false, p3: true });
     expect(row.slice(15)).toEqual(["TAK", 2]);
     expect(L.responseToRow("ABC2345", okResp(), inv, new Date()).slice(15)).toEqual(["NIE", ""]);
   });

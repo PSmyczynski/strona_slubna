@@ -1,5 +1,5 @@
 import type { AdminInvitation } from "./types";
-import { invitationStatus, personCount, personsWith } from "./summary";
+import { afterPartyNames, invitationStatus, personCount, personsWith } from "./summary";
 import { inviteLink } from "./links";
 import { fmtDate } from "./dom";
 import { t } from "./copy";
@@ -32,7 +32,7 @@ export function toCsv(invs: AdminInvitation[], opts: { base?: string } = {}): st
       r?.lodging?.wanted ? r.lodging.persons : "",
       r?.lodging?.wanted ? r.lodging.notes : "",
       r ? yn(!!r.afterParty?.wanted) : "",
-      r?.afterParty?.wanted ? r.afterParty.persons : "",
+      r?.afterParty?.wanted ? (afterPartyNames(i)?.join(", ") ?? r.afterParty.persons) : "",
       r?.notes ?? "",
       i.respondedAt ? fmtDate(i.respondedAt) : "",
       opts.base ? inviteLink(opts.base, i.code) : "",
