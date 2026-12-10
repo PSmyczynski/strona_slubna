@@ -12,7 +12,7 @@ export function sampleHall(): Hall {
     ],
     markers: [
       { id: "m1", kind: "main", label: "", x: 0.06, y: 0.9 },
-      { id: "m2", kind: "dj", label: "", x: 0.88, y: 0.15 },
+      { id: "m2", kind: "dj", label: "", x: 0.84, y: 0.42 },
       { id: "m3", kind: "other", label: "Fotobudka", x: 0.9, y: 0.75 },
     ],
   };
