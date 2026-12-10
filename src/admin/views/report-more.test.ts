@@ -77,6 +77,10 @@ describe("raport: poprawiny", () => {
     renderReport(root, [P, C], NOW);
     expect(text(root)).toContain("Poprawiny");
     expect(text(root)).toContain("Pola — 2 osoby");
+    const W = { ...mk("WWWWWWW", "Wiśniewscy", ["Iza", "Piotr"], { attendance: { p1: false, p2: true }, companion: null, bus: null, lodging: null,
+      notes: "", afterParty: { wanted: true, persons: 1, who: { p1: true, p2: false } } }), afterParty: true };
+    renderReport(root, [W], NOW);
+    expect(text(root)).toContain("Wiśniewscy — 1 osoba — Iza");
     renderReport(root, [A, C], NOW);
     expect(text(root)).not.toContain("Poprawiny");
   });

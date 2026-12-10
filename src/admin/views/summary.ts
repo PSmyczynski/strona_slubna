@@ -41,7 +41,8 @@ export function renderSummary(s: Summary, invs: AdminInvitation[], generatedAt: 
         h("li", {}, h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`),
           l.notes ? h("br") : null, l.notes ? h("span", { class: "adm-muted" }, l.notes) : null)))),
       after ? section(c.afterPartyHeading, list(s.afterParty.list.map((l) =>
-        h("li", {}, h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`))))) : null,
+        h("li", {}, h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`),
+          l.names ? h("br") : null, l.names ? h("span", { class: "adm-muted" }, l.names.join(", ")) : null)))) : null,
       section(c.remarksHeading, list(s.remarks.map((r) =>
         h("li", {}, h("strong", {}, r.envelopeName), h("br"), r.text))))));
 }

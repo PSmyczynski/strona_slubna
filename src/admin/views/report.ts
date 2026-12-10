@@ -79,7 +79,7 @@ export function renderReport(root: HTMLElement, invs: AdminInvitation[], generat
       s.bus.byStop.length ? c.total(nSeats(s.bus.total)) : undefined),
     sec(c.lodgingHeading, s.lodging.list.map((l) => row(h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`), l.notes ? ` · ${l.notes}` : "")),
       s.lodging.list.length ? c.total(nPersons(s.lodging.total)) : undefined),
-    after ? sec(c.afterPartyHeading, s.afterParty.list.map((l) => row(h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`))),
+    after ? sec(c.afterPartyHeading, s.afterParty.list.map((l) => row(h("strong", {}, `${l.envelopeName} — ${nPersons(l.persons)}`), l.names ? ` — ${l.names.join(", ")}` : "")),
       s.afterParty.list.length ? c.total(nPersons(s.afterParty.total)) : undefined) : null,
     sec(c.remarksHeading, s.remarks.map((r) => row(h("strong", {}, r.envelopeName), ": ", r.text)))));
 }

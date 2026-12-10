@@ -588,6 +588,7 @@ export function renderPage(root: HTMLElement, opts: PageOptions): Page {
             deadline: cfg.rsvpDeadline,
             now: now(),
             contact: cfg.contact,
+            date: cfg.date,
           });
         } catch (err) {
           // błąd formularza nie może zatrzymać strony (koperty, pojawiania się sekcji) — komunikat jak przy awarii API

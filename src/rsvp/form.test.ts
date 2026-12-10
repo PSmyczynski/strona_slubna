@@ -243,29 +243,78 @@ describe("mountRsvp — teksty dla pary, jednej osoby i osoby towarzyszącej", (
   });
 });
 
-describe("mountRsvp — poprawiny", () => {
-  it("bez flagi nie pytamy; z flagą pytanie, liczba osób, podsumowanie po wysłaniu", async () => {
-    mount(apiWith(vi.fn()));
-    expect(el.querySelector('input[name="after-party"]')).toBeNull();
+describe("mountRsvp — poprawiny (osobno dla każdej osoby)", () => {
+  const ok = () => vi.fn(async (_c: string, _r: RsvpResponse) => ({ ok: true as const, submittedAt: "x" }));
+  const mountAp = (submit: Api["submitRsvp"], o: Partial<Invitation> = {}) =>
+    mountRsvp(el, {
+      invitation: inv({ afterParty: true, bus: false, lodging: false, ...o }),
+      api: apiWith(submit),
+      stops: [],
+      deadline: null,
+      now: new Date("2028-01-01T10:00:00Z"),
+      contact,
+      date: "2028-08-18",
+    });
 
-    const submit = vi.fn(async (_c: string, _r: RsvpResponse) => ({ ok: true as const, submittedAt: "x" }));
-    mount(apiWith(submit), inv({ afterParty: true, bus: false, lodging: false }));
-    pick("att-p1", "yes");
-    pick("att-p2", "yes");
-    expect(el.textContent).toContain(copy.rsvp.afterPartyQuestion);
+  it("bez flagi nie pytamy", () => {
+    mount(apiWith(vi.fn()));
+    expect(el.querySelector('input[name="ap-p1"]')).toBeNull();
+    expect(el.textContent).not.toContain(copy.rsvp.weddingDay("18.08"));
+  });
+
+  it("pytanie przy każdej osobie od początku; nie na wesele, tak na poprawiny; podsumowanie z imionami", async () => {
+    const submit = ok();
+    mountAp(submit);
+    expect(el.textContent).toContain(copy.rsvp.weddingDay("18.08"));
+    expect(el.textContent).toContain(copy.rsvp.afterPartyDay("19.08"));
+    const apP1 = radio("ap-p1", "yes");
+    expect(apP1.closest("[hidden]")).toBeNull();
     submitBtn().click();
     await flush();
     expect(submit).not.toHaveBeenCalled();
-    expect(el.textContent).toContain(copy.rsvp.errAfterParty);
+    expect(el.textContent).toContain(copy.rsvp.errAfterParty("Anna"));
+    expect(el.textContent).toContain(copy.rsvp.errAfterParty("Marek"));
 
-    pick("after-party", "yes");
-    const persons = el.querySelector<HTMLSelectElement>('select[name="after-party-persons"]')!;
-    expect(persons.options).toHaveLength(2);
-    persons.value = "1";
-    persons.dispatchEvent(new Event("change", { bubbles: true }));
+    pick("att-p1", "no");
+    pick("att-p2", "no");
+    pick("ap-p1", "yes");
+    pick("ap-p2", "no");
     submitBtn().click();
     await flush();
-    expect(submit.mock.calls[0][1].afterParty).toEqual({ wanted: true, persons: 1 });
-    expect(el.textContent).toContain("Poprawiny: 1 osoba");
+    expect(submit.mock.calls[0][1].afterParty).toEqual({ wanted: true, persons: 1, who: { p1: true, p2: false } });
+    expect(el.textContent).toContain(copy.rsvp.afterPartySummary(["Anna"]));
+  });
+
+  it("osoba towarzysząca dostaje pytanie o poprawiny po zaznaczeniu", async () => {
+    const submit = ok();
+    mountAp(submit);
+    pick("att-p1", "yes");
+    pick("att-p2", "no");
+    pick("ap-p1", "yes");
+    pick("ap-p2", "no");
+    const check = el.querySelector<HTMLInputElement>('input[name="companion-check"]')!;
+    check.checked = true;
+    check.dispatchEvent(new Event("change", { bubbles: true }));
+    const name = el.querySelector<HTMLInputElement>('input[name="companion"]')!;
+    name.value = "Ola";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(radio("ap-+1", "yes").closest("[hidden]")).toBeNull();
+    submitBtn().click();
+    await flush();
+    expect(submit).not.toHaveBeenCalled();
+    expect(el.textContent).toContain(copy.rsvp.errAfterPartyCompanion);
+    pick("ap-+1", "yes");
+    submitBtn().click();
+    await flush();
+    expect(submit.mock.calls[0][1].afterParty).toEqual({ wanted: true, persons: 2, who: { p1: true, p2: false, "+1": true } });
+    expect(el.textContent).toContain(copy.rsvp.afterPartySummary(["Anna", "Ola"]));
+  });
+
+  it("zapisana odpowiedź zaznacza kafelki poprawin", () => {
+    const response: RsvpResponse = { attendance: { p1: true, p2: false }, companion: null, bus: null, lodging: null, notes: "",
+      afterParty: { wanted: true, persons: 1, who: { p1: false, p2: true } } };
+    mountAp(vi.fn(), { response });
+    expect(radio("ap-p1", "no").checked).toBe(true);
+    expect(radio("ap-p2", "yes").checked).toBe(true);
   });
 });
