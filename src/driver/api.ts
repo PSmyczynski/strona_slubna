@@ -12,6 +12,11 @@ export interface DriverEntry {
   seats: number;
   who: { name: string; seats: number }[];
 }
+/** Kurs z listą punktów; course null = odpowiedzi spoza kursów (np. kurs usunięty). */
+export interface DriverCourse {
+  course: { id: string; dir: "there" | "back"; time: string | null; seats: number | null; place: { name: string; lat: number | null; lng: number | null } | null } | null;
+  entries: DriverEntry[];
+}
 export type DriverErrorKind = "forbidden" | "network" | "server";
 export class DriverError extends Error {
   constructor(public kind: DriverErrorKind, message?: string) {
@@ -19,7 +24,7 @@ export class DriverError extends Error {
   }
 }
 export interface DriverApi {
-  list(key: string): Promise<DriverEntry[]>;
+  list(key: string): Promise<DriverCourse[]>;
 }
 
 /** Atrapa ładowana dynamicznie — tylko w trybie deweloperskim (nie trafia do wersji produkcyjnej). */
@@ -43,7 +48,7 @@ export function createDriverApi(apiUrl: string | null, fetchImpl?: typeof fetch)
         body: JSON.stringify({ action: "driver", key }),
       });
       if (!r.ok) throw new DriverError(r.error === "forbidden" ? "forbidden" : "server", r.message ?? r.error);
-      return r.stops as DriverEntry[];
+      return r.courses as DriverCourse[];
     },
   };
 }

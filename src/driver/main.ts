@@ -16,14 +16,14 @@ export function mountDriver(root: HTMLElement, api: DriverApi, search: string, c
   const status = h("p", { class: "drv-status", role: "status" });
   const body = h("div", { class: "drv-body" });
   const day = cfg.date.split("-").reverse().join(".");
-  root.replaceChildren(h("header", { class: "drv-head" }, h("h1", {}, `Dojazd na ślub · ${day}`), status), body);
+  root.replaceChildren(h("header", { class: "drv-head" }, h("h1", {}, `Autobus na ślub · ${day}`), status), body);
 
   async function load() {
     status.textContent = "wczytywanie…";
     try {
-      const entries = await api.list(key as string);
+      const courses = await api.list(key as string);
       status.textContent = "";
-      renderRoute(body, entries, cfg, () => void load());
+      renderRoute(body, courses, cfg, () => void load());
     } catch (e) {
       if (e instanceof DriverError && e.kind === "forbidden") message(root, "Nieprawidłowy link kierowcy");
       else status.textContent = "brak połączenia";

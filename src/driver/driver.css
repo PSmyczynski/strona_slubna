@@ -24,6 +24,9 @@ button { font: inherit; }
 .drv-status { min-height: 1.4em; font-size: 1rem; color: #9b1c1c; }
 
 .drv-route { list-style: none; padding: 0; display: grid; gap: 0.6rem; }
+.drv-course + .drv-course { margin-top: 1.75rem; }
+.drv-course__title { font-size: 1.25rem; margin-bottom: 0.6rem; color: #2f5d43; }
+.drv-course__route { margin-top: 0.75rem; }
 .drv-row {
   display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1rem;
   background: #fff; border-radius: 0.75rem; border-left: 5px solid #2f5d43; box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
@@ -47,5 +50,5 @@ button { font: inherit; }
 
 @media (max-width: 30rem) {
   .drv-row { flex-wrap: wrap; }
-  .drv-nav, .drv-actions .drv-btn { width: 100%; }
+  .drv-nav, .drv-actions .drv-btn, .drv-course__route { width: 100%; }
 }
