@@ -75,6 +75,7 @@ function responseToRow(code, r, inv, now) {
   var bus = r.bus && r.bus.wanted ? r.bus : null;
   var lodging = r.lodging && r.lodging.wanted ? r.lodging : null;
   var afterParty = r.afterParty && r.afterParty.wanted ? r.afterParty : null;
+  var back = r.busBack || null;
   // Poprawiny dopisane ZA „JSON” — COL_CURRENT / COL_JSON w Code.js się nie przesuwają
   return [
     now.toISOString(),
@@ -85,7 +86,7 @@ function responseToRow(code, r, inv, now) {
     safeCell(r.companion),
     bus ? "TAK" : "NIE",
     bus ? bus.seats : "",
-    bus ? safeCell(bus.stop) : "",
+    bus ? safeCell(bus.label || bus.stop) : "",
     lodging ? "TAK" : "NIE",
     lodging ? lodging.persons : "",
     lodging ? safeCell(lodging.notes) : "",
@@ -94,6 +95,10 @@ function responseToRow(code, r, inv, now) {
     JSON.stringify(r),
     afterParty ? "TAK" : "NIE",
     afterParty ? afterParty.persons : "",
+    // Powrót też ZA „JSON”: puste = gość nie odpowiadał o powrót (odpowiedź sprzed kursów)
+    back ? (back.wanted ? "TAK" : "NIE") : "",
+    back && back.wanted ? back.seats : "",
+    back && back.wanted ? safeCell(back.label || "") : "",
   ];
 }
 
@@ -102,7 +107,7 @@ function isInt(n, min, max) {
 }
 
 /** Zwraca komunikat błędu albo null, gdy odpowiedź jest poprawna. */
-function validateResponse(r, inv) {
+function validateResponse(r, inv, doc) {
   if (!r || typeof r !== "object" || Array.isArray(r)) return "Nieprawidłowa odpowiedź";
   var att = r.attendance;
   if (!att || typeof att !== "object" || Array.isArray(att)) return "Brak listy obecności";
@@ -137,12 +142,19 @@ function validateResponse(r, inv) {
       if (!inv.bus) return "To zaproszenie nie obejmuje autobusu";
       if (!anyPresent) return "Autobus bez obecnych gości";
       if (!isInt(r.bus.seats, 1, maxGuests)) return "Nieprawidłowa liczba miejsc";
-      if (r.bus.stop != null && (typeof r.bus.stop !== "string" || r.bus.stop.length > MAX_NAME)) {
-        return "Nieprawidłowy przystanek";
-      }
-      if (r.bus.stop != null && Array.isArray(inv.stops) && !inv.stops.some(function (s) { return s.name === r.bus.stop; })) {
-        return "Wybierz przystanek z listy";
-      }
+      var busErr = busChoiceProblem_(r.bus, doc, "there");
+      if (busErr) return busErr;
+    }
+  }
+
+  if (r.busBack != null) {
+    if (typeof r.busBack !== "object" || typeof r.busBack.wanted !== "boolean") return "Nieprawidłowy powrót";
+    if (r.busBack.wanted) {
+      if (!inv.bus) return "To zaproszenie nie obejmuje autobusu";
+      if (!anyPresent) return "Autobus bez obecnych gości";
+      if (!isInt(r.busBack.seats, 1, maxGuests)) return "Nieprawidłowa liczba miejsc";
+      var backErr = busChoiceProblem_(r.busBack, doc, "back");
+      if (backErr) return backErr;
     }
   }
 
@@ -274,7 +286,7 @@ function validUploadId(id) {
 }
 
 /** Czysta, znormalizowana kopia odpowiedzi (tylko znane pola; bez gości = brak dodatków). */
-function normalizeResponse(r, inv) {
+function normalizeResponse(r, inv, doc) {
   var anyPresent = inv.people.some(function (p) {
     return r.attendance[p.id] === true;
   });
@@ -283,12 +295,17 @@ function normalizeResponse(r, inv) {
     attendance[p.id] = r.attendance[p.id] === true;
   });
   var companion = anyPresent && inv.plusOne && r.companion && String(r.companion).trim() ? String(r.companion).trim() : null;
-  var bus = null;
-  if (r.bus) {
-    bus = r.bus.wanted && anyPresent
-      ? { wanted: true, seats: r.bus.seats, stop: r.bus.stop ? String(r.bus.stop) : null }
-      : { wanted: false, seats: 0, stop: null };
+  var hasCourses = !!doc && Array.isArray(doc.courses);
+  function busChoice(b, dir) {
+    if (!(b.wanted && anyPresent)) return hasCourses ? { wanted: false, seats: 0, course: null, stop: null } : { wanted: false, seats: 0, stop: null };
+    var stop = b.stop ? String(b.stop) : null;
+    if (!hasCourses) return { wanted: true, seats: b.seats, stop: stop };
+    var out = { wanted: true, seats: b.seats, course: b.course ? String(b.course) : null, stop: stop };
+    var res = resolveBus(out, doc, dir);
+    if (res) out.label = busLabel(res.course, res.stop);
+    return out;
   }
+  var bus = r.bus ? busChoice(r.bus, "there") : null;
   var lodging = null;
   if (r.lodging) {
     lodging = r.lodging.wanted && anyPresent
@@ -313,7 +330,7 @@ function normalizeResponse(r, inv) {
     // stara postać (bez who) — sama liczba osób
     afterParty = r.afterParty.wanted ? { wanted: true, persons: r.afterParty.persons } : { wanted: false, persons: 0 };
   }
-  return {
+  var out = {
     attendance: attendance,
     companion: companion,
     bus: bus,
@@ -321,6 +338,8 @@ function normalizeResponse(r, inv) {
     afterParty: afterParty,
     notes: r.notes ? String(r.notes) : "",
   };
+  if (r.busBack != null) out.busBack = inv.bus ? busChoice(r.busBack, "back") : null;
+  return out;
 }
 
 /** Data w strefie Europe/Warsaw jako YYYY-MM-DD. */
@@ -687,63 +706,242 @@ function buildDay(doc, people, o) {
   return day;
 }
 
-// ---- Transport (przystanki autobusu z panelu) ----
+// ---- Transport: kursy dojazdu i powrotu (z panelu) ----
 var TRANSPORT_MAX_STOPS = 20;
+var TRANSPORT_MAX_COURSES = 8;
+var COURSE_MAX_SEATS = 100;
+var STOP_REJECTED = "Wybierz przystanek z listy";
+var SEATS_GONE = "Brak wolnych miejsc w tym kursie — wybierz inny";
+var TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function coordOk_(v, max) {
   return typeof v === "number" && isFinite(v) && v >= -max && v <= max;
 }
 
-/** Transport z panelu { version, stops: [{ id, name, time, lat, lng }] }: komunikat błędu albo null. */
+function placeOk_(p) {
+  return (p.lat === null && p.lng === null) || (coordOk_(p.lat, 90) && coordOk_(p.lng, 180));
+}
+
+function timeOk_(t) {
+  return t === null || (typeof t === "string" && TIME_RE.test(t));
+}
+
+/** Stary zapis { version, stops } czytany jako jeden kurs dojazdu; null → null. */
+function normalizeTransportDoc(doc) {
+  if (!isObj(doc)) return null;
+  if (doc.courses !== undefined) return doc;
+  if (!Array.isArray(doc.stops)) return { version: doc.version, courses: null };
+  return { version: doc.version, courses: [{ id: "dojazd", dir: "there", time: null, seats: null, place: null, stops: doc.stops }] };
+}
+
+/** Transport { version, courses: [{ id, dir, time, seats, place, stops: [{ id, name, time, lat, lng }] }] }: komunikat błędu albo null. */
 function validateTransportDoc(doc) {
   if (!isObj(doc)) return "Nieprawidłowy transport";
   if (!isInt(doc.version, 0, 1e9)) return "Nieprawidłowa wersja transportu";
-  if (!Array.isArray(doc.stops) || doc.stops.length > TRANSPORT_MAX_STOPS) return "Najwyżej " + TRANSPORT_MAX_STOPS + " przystanków";
+  if (!Array.isArray(doc.courses)) return "Nieprawidłowa lista kursów";
+  if (doc.courses.length > TRANSPORT_MAX_COURSES) return "Najwyżej " + TRANSPORT_MAX_COURSES + " kursów";
   var ids = Object.create(null);
-  var names = Object.create(null);
-  for (var i = 0; i < doc.stops.length; i++) {
-    var s = doc.stops[i];
-    if (!isObj(s) || !plannerId_(s.id, ids)) return "Nieprawidłowy przystanek";
-    if (typeof s.name !== "string" || !s.name || s.name !== s.name.trim() || s.name.length > MAX_NAME) return "Nieprawidłowa nazwa przystanku";
-    var key = s.name.toLowerCase();
-    if (names[key]) return "Dwa przystanki o tej samej nazwie: " + s.name;
-    names[key] = true;
-    if (s.time !== null && (typeof s.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time))) return "Nieprawidłowa godzina przystanku";
-    var noPlace = s.lat === null && s.lng === null;
-    if (!noPlace && !(coordOk_(s.lat, 90) && coordOk_(s.lng, 180))) return "Nieprawidłowe miejsce przystanku";
+  for (var c = 0; c < doc.courses.length; c++) {
+    var k = doc.courses[c];
+    if (!isObj(k) || !plannerId_(k.id, ids)) return "Nieprawidłowy kurs";
+    if (k.dir !== "there" && k.dir !== "back") return "Nieprawidłowy kierunek kursu";
+    if (!timeOk_(k.time)) return "Nieprawidłowa godzina kursu";
+    if (k.seats !== null && !isInt(k.seats, 1, COURSE_MAX_SEATS)) return "Limit miejsc: od 1 do " + COURSE_MAX_SEATS;
+    if (k.place !== null) {
+      if (!isObj(k.place) || typeof k.place.name !== "string" || !k.place.name || k.place.name !== k.place.name.trim() || k.place.name.length > MAX_NAME) {
+        return "Nieprawidłowa nazwa miejsca kursu";
+      }
+      if (!placeOk_(k.place)) return "Nieprawidłowe miejsce kursu";
+    }
+    if (!Array.isArray(k.stops) || k.stops.length > TRANSPORT_MAX_STOPS) return "Najwyżej " + TRANSPORT_MAX_STOPS + " przystanków w kursie";
+    var names = Object.create(null);
+    for (var i = 0; i < k.stops.length; i++) {
+      var s = k.stops[i];
+      if (!isObj(s) || !plannerId_(s.id, ids)) return "Nieprawidłowy przystanek";
+      if (typeof s.name !== "string" || !s.name || s.name !== s.name.trim() || s.name.length > MAX_NAME) return "Nieprawidłowa nazwa przystanku";
+      var key = s.name.toLowerCase();
+      if (names[key]) return "Dwa przystanki o tej samej nazwie: " + s.name;
+      names[key] = true;
+      if (!timeOk_(s.time)) return "Nieprawidłowa godzina przystanku";
+      if (!placeOk_(s)) return "Nieprawidłowe miejsce przystanku";
+    }
   }
   return null;
 }
 
+function coursesOf_(doc) {
+  return doc && Array.isArray(doc.courses) ? doc.courses : [];
+}
+
+function findById_(list, id) {
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+  return null;
+}
+
+/** Czytelna nazwa wyboru: „14:00 · Wrocław” (dojazd), „Kurs 01:00 · Kąty” (powrót). */
+function busLabel(course, stop) {
+  var head = course.dir === "back" ? (course.time ? "Kurs " + course.time : "Powrót") : "Dojazd";
+  if (!stop) return course.dir === "there" && course.time ? head + " " + course.time : head;
+  if (course.dir === "back") return head + " · " + stop.name;
+  return stop.time ? stop.time + " · " + stop.name : stop.name;
+}
+
 /**
- * Trasa dla kierowcy: przystanki w kolejności (także puste), potem nazwy spoza listy, na końcu „bez przystanku”.
- * invitations = [{ envelopeName, response }]; liczą się tylko odpowiedzi z bus.wanted. Ta sama reguła co src/admin/transport.ts.
+ * Kurs i przystanek wyboru gościa w kierunku dir: po id; stara odpowiedź (bez course) po nazwie w kursach dojazdu.
+ * { course, stop, lost } — lost: przystanku już nie ma w kursie; null — kursu nie ma albo gość nie jedzie.
  */
-function driverManifest(stops, invitations) {
+function resolveBus(b, doc, dir) {
+  if (!b || b.wanted !== true) return null;
+  var list = coursesOf_(doc).filter(function (c) {
+    return c.dir === dir;
+  });
+  if (b.course != null) {
+    var c = findById_(list, b.course);
+    if (!c) return null;
+    var s = b.stop == null ? null : findById_(c.stops, b.stop);
+    return { course: c, stop: s, lost: b.stop != null && !s };
+  }
+  if (dir !== "there" || !list.length) return null;
+  if (b.stop == null) return { course: list[0], stop: null, lost: false };
+  for (var i = 0; i < list.length; i++) {
+    for (var j = 0; j < list[i].stops.length; j++) {
+      if (list[i].stops[j].name === b.stop) return { course: list[i], stop: list[i].stops[j], lost: false };
+    }
+  }
+  return null;
+}
+
+var BUS_KEYS_ = [["bus", "there"], ["busBack", "back"]];
+
+/** Zajęte miejsca { courseId: seats } z bieżących odpowiedzi (oba kierunki), bez zaproszenia exceptCode. */
+function courseLoad(doc, invitations, exceptCode) {
+  var load = Object.create(null);
+  coursesOf_(doc).forEach(function (c) {
+    load[c.id] = 0;
+  });
+  invitations.forEach(function (inv) {
+    if (inv.code === exceptCode || !inv.response) return;
+    BUS_KEYS_.forEach(function (kd) {
+      var r = resolveBus(inv.response[kd[0]], doc, kd[1]);
+      if (r) load[r.course.id] += inv.response[kd[0]].seats;
+    });
+  });
+  return load;
+}
+
+/** Limit miejsc: odrzuca tylko przyrost miejsc na kursie, który się nie mieści (przepełnienie z panelu nie blokuje gościa). */
+function seatProblem(doc, invitations, code, r) {
+  if (!coursesOf_(doc).length) return null;
+  var load = courseLoad(doc, invitations, code);
+  var own = null;
+  invitations.forEach(function (inv) {
+    if (inv.code === code) own = inv.response;
+  });
+  for (var i = 0; i < BUS_KEYS_.length; i++) {
+    var key = BUS_KEYS_[i][0];
+    var dir = BUS_KEYS_[i][1];
+    var res = resolveBus(r[key], doc, dir);
+    if (!res || res.course.seats === null) continue;
+    var prev = own ? resolveBus(own[key], doc, dir) : null;
+    var ownPrev = prev && prev.course.id === res.course.id ? own[key].seats : 0;
+    if (r[key].seats > ownPrev && load[res.course.id] + r[key].seats > res.course.seats) return SEATS_GONE;
+  }
+  return null;
+}
+
+/** Wybór kursu i przystanku w odpowiedzi gościa: komunikat błędu albo null. */
+function busChoiceProblem_(b, doc, dir) {
+  if (b.stop != null && (typeof b.stop !== "string" || b.stop.length > MAX_NAME)) return "Nieprawidłowy przystanek";
+  if (b.course != null && typeof b.course !== "string") return STOP_REJECTED;
+  var list = coursesOf_(doc).filter(function (c) {
+    return c.dir === dir;
+  });
+  if (!doc || !Array.isArray(doc.courses)) return dir === "there" && b.course == null ? null : STOP_REJECTED;
+  if (b.course == null) return list.length || b.stop != null ? STOP_REJECTED : null;
+  var c = findById_(list, b.course);
+  if (!c || (b.stop != null && !findById_(c.stops, b.stop))) return STOP_REJECTED;
+  return null;
+}
+
+/** Przeniesienie gościa przez panel na kurs courseId (kierunek dir): { response } albo { error }. */
+function applyBusMove(resp, doc, dir, courseId, stopId) {
+  if (!resp) return { error: "Ten gość nie ma odpowiedzi" };
+  var c = findById_(coursesOf_(doc), courseId);
+  if (!c || c.dir !== dir) return { error: "Wybierz kurs z listy" };
+  var s = stopId == null ? null : findById_(c.stops, stopId);
+  if (stopId != null ? !s : c.stops.length > 0) return { error: STOP_REJECTED };
+  var key = dir === "there" ? "bus" : "busBack";
+  var base = resp[key] && resp[key].wanted ? resp[key] : dir === "back" && resp.bus && resp.bus.wanted ? resp.bus : null;
+  if (!base) return { error: "Ten gość nie jedzie autobusem" };
+  var out = JSON.parse(JSON.stringify(resp));
+  out[key] = { wanted: true, seats: base.seats, course: c.id, stop: s ? s.id : null, label: busLabel(c, s) };
+  out.movedBy = "panel";
+  return { response: out };
+}
+
+/**
+ * Trasa dla kierowcy: sekcja na kurs (kolejność dokumentu) z przystankami (także pustymi), nazwami spoza listy
+ * i „bez przystanku”; na końcu sekcja { course: null } dla wyborów spoza transportu. Ta sama reguła co src/admin/transport.ts.
+ */
+function driverManifest(doc, invitations) {
   function entry(kind, s, name) {
     return { kind: kind, id: s ? s.id : null, name: name, time: s ? s.time : null, lat: s ? s.lat : null, lng: s ? s.lng : null, seats: 0, who: [] };
   }
-  var byName = Object.create(null);
-  var out = stops.map(function (s) {
-    return (byName[s.name] = entry("stop", s, s.name));
+  function section(course) {
+    return {
+      course: course,
+      stops: course ? course.stops.map(function (s) {
+        return entry("stop", s, s.name);
+      }) : [],
+      unknown: Object.create(null),
+      none: entry("none", null, null),
+    };
+  }
+  var courses = coursesOf_(doc);
+  var byId = Object.create(null);
+  var sections = courses.map(function (c) {
+    return (byId[c.id] = section(c));
   });
-  var unknown = Object.create(null);
-  var none = entry("none", null, null);
+  var extra = section(null);
   invitations.forEach(function (inv) {
-    var b = inv.response && inv.response.bus;
-    if (!b || b.wanted !== true) return;
-    var e = !b.stop ? none : byName[b.stop] || unknown[b.stop] || (unknown[b.stop] = entry("unknown", null, b.stop));
-    e.seats += b.seats;
-    e.who.push({ name: inv.envelopeName, seats: b.seats });
-  });
-  Object.keys(unknown)
-    .sort(function (a, b) {
-      return a.localeCompare(b, "pl");
-    })
-    .forEach(function (k) {
-      out.push(unknown[k]);
+    var resp = inv.response;
+    if (!resp) return;
+    BUS_KEYS_.forEach(function (kd) {
+      var b = resp[kd[0]];
+      if (!b || b.wanted !== true) return;
+      var res = resolveBus(b, doc, kd[1]);
+      var sec = res ? byId[res.course.id] : extra;
+      var e;
+      if (res && res.stop) {
+        e = sec.stops[res.course.stops.indexOf(res.stop)];
+      } else if (res && !res.lost) {
+        e = sec.none;
+      } else {
+        var name = b.label || b.stop || (kd[1] === "there" ? "Dojazd" : "Powrót");
+        e = sec.unknown[name] || (sec.unknown[name] = entry("unknown", null, name));
+      }
+      e.seats += b.seats;
+      e.who.push({ name: inv.envelopeName, seats: b.seats });
     });
-  if (none.seats > 0) out.push(none);
+  });
+  function entries(sec) {
+    var out = sec.stops.slice();
+    Object.keys(sec.unknown)
+      .sort(function (a, b) {
+        return a.localeCompare(b, "pl");
+      })
+      .forEach(function (k) {
+        out.push(sec.unknown[k]);
+      });
+    if (sec.none.seats > 0) out.push(sec.none);
+    return out;
+  }
+  var out = sections.map(function (sec) {
+    var c = sec.course;
+    return { course: { id: c.id, dir: c.dir, time: c.time, seats: c.seats, place: c.place }, entries: entries(sec) };
+  });
+  var rest = entries(extra);
+  if (rest.length) out.push({ course: null, entries: rest });
   return out;
 }
 
@@ -755,8 +953,15 @@ if (typeof module !== "undefined") {
     validateHallDoc: validateHallDoc,
     validatePlannerDoc: validatePlannerDoc,
     validateTransportDoc: validateTransportDoc,
+    normalizeTransportDoc: normalizeTransportDoc,
+    busLabel: busLabel,
+    resolveBus: resolveBus,
+    courseLoad: courseLoad,
+    seatProblem: seatProblem,
+    applyBusMove: applyBusMove,
     driverManifest: driverManifest,
     TRANSPORT_MAX_STOPS: TRANSPORT_MAX_STOPS,
+    TRANSPORT_MAX_COURSES: TRANSPORT_MAX_COURSES,
     hallVersionOk: hallVersionOk,
     seatablePeople: seatablePeople,
     buildDay: buildDay,

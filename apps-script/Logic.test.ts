@@ -85,7 +85,7 @@ describe("responseToRow", () => {
   it("buduje wiersz w kolejności kolumn", () => {
     const r = okResp();
     const row = L.responseToRow("ABC2345", r, inv, now);
-    expect(row).toHaveLength(17);
+    expect(row).toHaveLength(20);
     expect(row[0]).toBe(now.toISOString());
     expect(row[1]).toBe("ABC2345");
     expect(row[2]).toBe("Rodzina Kowalskich");
@@ -454,8 +454,8 @@ describe("poprawiny w zaproszeniu i RSVP", () => {
     expect(L.normalizeResponse(okResp(), ap).afterParty).toBeNull();
     const row = L.responseToRow("ABC2345", n, ap, new Date());
     expect(JSON.parse(row[14]).afterParty.who).toEqual({ p1: true, p2: false, p3: true });
-    expect(row.slice(15)).toEqual(["TAK", 2]);
-    expect(L.responseToRow("ABC2345", okResp(), inv, new Date()).slice(15)).toEqual(["NIE", ""]);
+    expect(row.slice(15, 17)).toEqual(["TAK", 2]);
+    expect(L.responseToRow("ABC2345", okResp(), inv, new Date()).slice(15, 17)).toEqual(["NIE", ""]);
   });
 });
 
@@ -656,59 +656,227 @@ describe("validatePlannerDoc", () => {
   });
 });
 
-describe("validateTransportDoc", () => {
-  const stop = (o: Record<string, unknown> = {}) => ({ id: "s1", name: "Wrocław", time: "14:00", lat: 51.1, lng: 17.03, ...o });
-  const tdoc = (stops: unknown[] = [stop(), stop({ id: "s2", name: "Kąty", time: null, lat: null, lng: null })]) => ({ version: 0, stops });
-  it("akceptuje poprawny", () => expect(L.validateTransportDoc(tdoc())).toBeNull());
-  it("akceptuje pustą listę", () => expect(L.validateTransportDoc(tdoc([]))).toBeNull());
-  it.each([
-    ["brak stops", { version: 0 }],
-    ["wersja -1", { version: -1, stops: [] }],
-    ["21 przystanków", tdoc(Array.from({ length: 21 }, (_, i) => stop({ id: "s" + i, name: "P" + i })))],
-    ["złe id", tdoc([stop({ id: "a b" })])],
-    ["powtórzone id", tdoc([stop(), stop({ name: "Inny" })])],
-    ["pusta nazwa", tdoc([stop({ name: "" })])],
-    ["spacja na brzegu", tdoc([stop({ name: " Wrocław" })])],
-    ["101 znaków", tdoc([stop({ name: "x".repeat(101) })])],
-    ["nazwa bez względu na wielkość liter", tdoc([stop({ name: "Rynek" }), stop({ id: "s2", name: "rynek" })])],
-    ["czas 24:00", tdoc([stop({ time: "24:00" })])],
-    ["czas 9:00", tdoc([stop({ time: "9:00" })])],
-    ["sam lat", tdoc([stop({ lng: null })])],
-    ["lat 91", tdoc([stop({ lat: 91 })])],
-    ["lng tekst", tdoc([stop({ lng: "17" })])],
-  ])("odrzuca: %s", (_, d) => expect(typeof L.validateTransportDoc(d)).toBe("string"));
+// ---- Transport: kursy dojazdu i powrotu ----
+const st = (id: string, name: string, time: string | null = null) => ({ id, name, time, lat: null, lng: null });
+const course = (o: Record<string, unknown>) => ({ time: null, seats: null, place: null, stops: [], ...o });
+const tdocV2 = () => ({
+  version: 2,
+  courses: [
+    course({ id: "d1", dir: "there", time: "13:30", stops: [st("w", "Wrocław, Dworzec", "14:00"), st("k", "Kąty", "14:40")] }),
+    course({ id: "r1", dir: "back", time: "01:00", seats: 4, place: { name: "Sala", lat: null, lng: null }, stops: [st("rk", "Kąty"), st("rw", "Wrocław")] }),
+    course({ id: "r2", dir: "back", time: "04:00", stops: [st("rw2", "Wrocław")] }),
+  ],
 });
+const busOf = (o: Record<string, unknown>) => ({ wanted: true, seats: 2, course: "d1", stop: "w", ...o });
 
-describe("driverManifest", () => {
-  const stops = [
-    { id: "a", name: "A", time: "14:00", lat: 51.1, lng: 17.03 },
-    { id: "b", name: "B", time: null, lat: null, lng: null },
-  ];
-  const bus = (stop: string | null, seats: number, wanted = true) => ({ bus: { wanted, seats, stop } });
-  it("grupuje po przystankach, spoza listy i bez przystanku", () => {
-    const out = L.driverManifest(stops, [
-      { envelopeName: "Kowalscy", response: bus("A", 2) },
-      { envelopeName: "Nowak", response: bus("Stary", 1) },
-      { envelopeName: "Zieliński", response: bus(null, 3) },
-      { envelopeName: "Nie jedzie", response: bus(null, 0, false) },
-      { envelopeName: "Bez odpowiedzi", response: null },
-    ]);
-    expect(JSON.parse(JSON.stringify(out))).toEqual([
-      { kind: "stop", id: "a", name: "A", time: "14:00", lat: 51.1, lng: 17.03, seats: 2, who: [{ name: "Kowalscy", seats: 2 }] },
-      { kind: "stop", id: "b", name: "B", time: null, lat: null, lng: null, seats: 0, who: [] },
-      { kind: "unknown", id: null, name: "Stary", time: null, lat: null, lng: null, seats: 1, who: [{ name: "Nowak", seats: 1 }] },
-      { kind: "none", id: null, name: null, time: null, lat: null, lng: null, seats: 3, who: [{ name: "Zieliński", seats: 3 }] },
-    ]);
+describe("normalizeTransportDoc", () => {
+  it("stary kształt → jeden kurs dojazdu", () => {
+    const s = st("a", "A");
+    expect(JSON.parse(JSON.stringify(L.normalizeTransportDoc({ version: 3, stops: [s] })))).toEqual({
+      version: 3,
+      courses: [{ id: "dojazd", dir: "there", time: null, seats: null, place: null, stops: [s] }],
+    });
   });
-  it("bez osób bez przystanku nie ma pozycji none", () =>
-    expect(L.driverManifest(stops, []).map((e: any) => e.kind)).toEqual(["stop", "stop"]));
+  it("niezapisany → courses null", () => expect(L.normalizeTransportDoc({ version: 0, stops: null }).courses).toBeNull());
+  it("null → null", () => expect(L.normalizeTransportDoc(null)).toBeNull());
+  it("nowy kształt bez zmian", () => expect(L.normalizeTransportDoc(tdocV2())).toEqual(tdocV2()));
 });
 
-describe("validateResponse — przystanki z panelu", () => {
-  const withStops = { ...inv, stops: [{ name: "A", time: null }] };
-  const r = (stop: string | null) => ({ ...okResp(), bus: { wanted: true, seats: 2, stop } });
-  it("odrzuca przystanek spoza listy", () => expect(L.validateResponse(r("B"), withStops)).toBe("Wybierz przystanek z listy"));
-  it("akceptuje przystanek z listy", () => expect(L.validateResponse(r("A"), withStops)).toBeNull());
-  it("akceptuje brak przystanku", () => expect(L.validateResponse(r(null), withStops)).toBeNull());
-  it("bez listy z panelu — jak dawniej", () => expect(L.validateResponse(r("B"), inv)).toBeNull());
+describe("validateTransportDoc", () => {
+  const one = (o: Record<string, unknown>) => ({ version: 0, courses: [course({ id: "c1", dir: "there", stops: [st("s1", "A")], ...o })] });
+  it("akceptuje poprawny", () => expect(L.validateTransportDoc(tdocV2())).toBeNull());
+  it("akceptuje pustą listę kursów", () => expect(L.validateTransportDoc({ version: 0, courses: [] })).toBeNull());
+  it("akceptuje miejsce ze współrzędnymi", () =>
+    expect(L.validateTransportDoc(one({ place: { name: "Kościół", lat: 51.1, lng: 17.0 } }))).toBeNull());
+  it.each([
+    ["brak courses", { version: 0 }],
+    ["wersja -1", { version: -1, courses: [] }],
+    ["9 kursów", { version: 0, courses: Array.from({ length: 9 }, (_, i) => course({ id: "c" + i, dir: "there" })) }],
+    ["zły kierunek", one({ dir: "x" })],
+    ["seats 0", one({ seats: 0 })],
+    ["seats 101", one({ seats: 101 })],
+    ["seats 2.5", one({ seats: 2.5 })],
+    ["godzina kursu 9:00", one({ time: "9:00" })],
+    ["miejsce bez nazwy", one({ place: { name: "", lat: null, lng: null } })],
+    ["miejsce sam lat", one({ place: { name: "X", lat: 51, lng: null } })],
+    ["21 przystanków", one({ stops: Array.from({ length: 21 }, (_, i) => st("s" + i, "P" + i)) })],
+    ["id przystanku = id kursu", one({ stops: [st("c1", "A")] })],
+    ["ta sama nazwa w kursie", one({ stops: [st("s1", "Rynek"), st("s2", "rynek")] })],
+    ["czas przystanku 24:00", one({ stops: [st("s1", "A", "24:00")] })],
+    ["przystanek: sam lat", one({ stops: [{ ...st("s1", "A"), lat: 51 }] })],
+  ])("odrzuca: %s", (_, d) => expect(typeof L.validateTransportDoc(d)).toBe("string"));
+  it("odrzuca powtórzone id przystanku w dwóch kursach", () => {
+    const d = tdocV2();
+    d.courses[1].stops[0].id = "w";
+    expect(typeof L.validateTransportDoc(d)).toBe("string");
+  });
+  it("ta sama nazwa w dwóch kursach jest w porządku", () => expect(L.validateTransportDoc(tdocV2())).toBeNull());
+});
+
+describe("busLabel i resolveBus", () => {
+  const d = tdocV2();
+  it("etykiety", () => {
+    expect(L.busLabel(d.courses[0], d.courses[0].stops[0])).toBe("14:00 · Wrocław, Dworzec");
+    expect(L.busLabel(d.courses[1], d.courses[1].stops[0])).toBe("Kurs 01:00 · Kąty");
+    expect(L.busLabel(d.courses[1], null)).toBe("Kurs 01:00");
+    expect(L.busLabel(course({ id: "x", dir: "there" }), null)).toBe("Dojazd");
+  });
+  it("po id", () => {
+    const r = L.resolveBus(busOf({ course: "r1", stop: "rk" }), d, "back");
+    expect([r.course.id, r.stop.id, r.lost]).toEqual(["r1", "rk", false]);
+  });
+  it("stara odpowiedź po nazwie → kurs dojazdu", () => {
+    const r = L.resolveBus({ wanted: true, seats: 2, stop: "Kąty" }, d, "there");
+    expect([r.course.id, r.stop.id]).toEqual(["d1", "k"]);
+  });
+  it("usunięty przystanek → lost", () => expect(L.resolveBus(busOf({ stop: "zniknal" }), d, "there").lost).toBe(true));
+  it("usunięty kurs, zły kierunek, nieznana nazwa → null", () => {
+    expect(L.resolveBus(busOf({ course: "zniknal" }), d, "there")).toBeNull();
+    expect(L.resolveBus(busOf({ course: "r1", stop: "rk" }), d, "there")).toBeNull();
+    expect(L.resolveBus({ wanted: true, seats: 1, stop: "Nieznany" }, d, "there")).toBeNull();
+    expect(L.resolveBus(busOf({ wanted: false }), d, "there")).toBeNull();
+  });
+});
+
+describe("validateResponse — kursy", () => {
+  const d = tdocV2();
+  const r = (o: Record<string, unknown> = {}) => ({ ...okResp(), bus: busOf({}), ...o });
+  it("poprawny dojazd i powrót", () =>
+    expect(L.validateResponse(r({ busBack: busOf({ course: "r1", stop: "rk" }) }), inv, d)).toBeNull());
+  it("dojazd bez przystanku", () => expect(L.validateResponse(r({ bus: busOf({ stop: null }) }), inv, d)).toBeNull());
+  it("dojazd bez kursu → lista", () =>
+    expect(L.validateResponse(r({ bus: busOf({ course: null }) }), inv, d)).toBe("Wybierz przystanek z listy"));
+  it("przystanek z innego kursu", () =>
+    expect(L.validateResponse(r({ bus: busOf({ stop: "rk" }) }), inv, d)).toBe("Wybierz przystanek z listy"));
+  it("stara odpowiedź po nazwie przy zapisanym transporcie", () =>
+    expect(L.validateResponse(r({ bus: { wanted: true, seats: 2, stop: "Kąty" } }), inv, d)).toBe("Wybierz przystanek z listy"));
+  it("powrót na kursie dojazdu", () =>
+    expect(L.validateResponse(r({ busBack: busOf({ course: "d1", stop: "w" }) }), inv, d)).toBe("Wybierz przystanek z listy"));
+  it("powrót bez transportu", () =>
+    expect(L.validateResponse(r({ bus: { wanted: true, seats: 2, stop: "Wrocław" }, busBack: busOf({ course: "r1", stop: "rk" }) }), inv, null))
+      .toBe("Wybierz przystanek z listy"));
+  it("powrót: za dużo miejsc", () =>
+    expect(L.validateResponse(r({ busBack: busOf({ course: "r1", stop: "rk", seats: 4 }) }), inv, d)).toBe("Nieprawidłowa liczba miejsc"));
+  it("powrót bez autobusu w zaproszeniu", () =>
+    expect(L.validateResponse(r({ bus: null, busBack: busOf({ course: "r1", stop: "rk" }) }), { ...inv, bus: false }, d))
+      .toBe("To zaproszenie nie obejmuje autobusu"));
+  it("nie wraca — bez kursu", () =>
+    expect(L.validateResponse(r({ busBack: { wanted: false, seats: 0, course: null, stop: null } }), inv, d)).toBeNull());
+  it("bez transportu: nazwa z configu jak dawniej", () =>
+    expect(L.validateResponse(r({ bus: { wanted: true, seats: 2, stop: "Cokolwiek" } }), inv, null)).toBeNull());
+  it("stary dokument po normalizacji: przystanek po id", () => {
+    const old = L.normalizeTransportDoc({ version: 1, stops: [st("a", "A")] });
+    expect(L.validateResponse(r({ bus: busOf({ course: "dojazd", stop: "a" }) }), inv, old)).toBeNull();
+    expect(L.validateResponse(r({ bus: { wanted: true, seats: 2, stop: "B" } }), inv, old)).toBe("Wybierz przystanek z listy");
+  });
+});
+
+describe("courseLoad i seatProblem", () => {
+  const d = tdocV2();
+  const other = (resp: Record<string, unknown>) => ({ code: "OTHER22", envelopeName: "Nowak", response: resp });
+  const me = (resp: Record<string, unknown> | null) => ({ code: "ABC2345", envelopeName: "Kowalscy", response: resp });
+  const backOf = (seats: number) => busOf({ course: "r1", stop: "rk", seats });
+  it("zajętość: oba kierunki, stara odpowiedź po nazwie, bez wyjątku", () => {
+    const load = L.courseLoad(d, [other({ bus: { wanted: true, seats: 3, stop: "Kąty" }, busBack: backOf(3) }), me({ bus: busOf({}) })], "ABC2345");
+    expect(load.d1).toBe(3);
+    expect(load.r1).toBe(3);
+  });
+  it("pełny kurs odrzuca", () =>
+    expect(L.seatProblem(d, [other({ busBack: backOf(3) }), me(null)], "ABC2345", { ...okResp(), busBack: backOf(2) }))
+      .toBe("Brak wolnych miejsc w tym kursie — wybierz inny"));
+  it("mieści się", () =>
+    expect(L.seatProblem(d, [other({ busBack: backOf(2) }), me(null)], "ABC2345", { ...okResp(), busBack: backOf(2) })).toBeNull());
+  it("przepełniony przez panel, gość bez zmian miejsc → przechodzi", () =>
+    expect(L.seatProblem(d, [other({ busBack: backOf(4) }), me({ busBack: backOf(2) })], "ABC2345", { ...okResp(), busBack: backOf(2) })).toBeNull());
+  it("przepełniony, gość dokłada miejsce → odrzuca", () =>
+    expect(typeof L.seatProblem(d, [other({ busBack: backOf(4) }), me({ busBack: backOf(1) })], "ABC2345", { ...okResp(), busBack: backOf(2) }))
+      .toBe("string"));
+  it("kurs bez limitu i brak transportu → null", () => {
+    expect(L.seatProblem(d, [other({ bus: busOf({ seats: 50 }) })], "ABC2345", okResp())).toBeNull();
+    expect(L.seatProblem(null, [], "ABC2345", okResp())).toBeNull();
+  });
+});
+
+describe("normalizeResponse i responseToRow — kursy", () => {
+  const d = tdocV2();
+  const r = { ...okResp(), bus: busOf({}), busBack: busOf({ course: "r1", stop: "rk", evil: 1 }) };
+  it("etykiety i czyste pola", () => {
+    const n = L.normalizeResponse(r, inv, d);
+    expect(n.bus).toEqual({ wanted: true, seats: 2, course: "d1", stop: "w", label: "14:00 · Wrocław, Dworzec" });
+    expect(n.busBack).toEqual({ wanted: true, seats: 2, course: "r1", stop: "rk", label: "Kurs 01:00 · Kąty" });
+  });
+  it("bez obecnych gości powrót znika", () => {
+    const none = { ...r, attendance: { p1: false, p2: false, p3: false } };
+    expect(L.normalizeResponse(none, inv, d).busBack).toEqual({ wanted: false, seats: 0, course: null, stop: null });
+  });
+  it("bez transportu: kształt jak dawniej, bez busBack", () => {
+    const n = L.normalizeResponse(okResp(), inv, null);
+    expect(n.bus).toEqual({ wanted: true, seats: 2, stop: "Wrocław" });
+    expect("busBack" in n).toBe(false);
+  });
+  it("wiersz: Przystanek = etykieta, 3 kolumny powrotu na końcu", () => {
+    const row = L.responseToRow("ABC2345", L.normalizeResponse(r, inv, d), inv, new Date());
+    expect(row[8]).toBe("14:00 · Wrocław, Dworzec");
+    expect(row.slice(17)).toEqual(["TAK", 2, "Kurs 01:00 · Kąty"]);
+    expect(L.responseToRow("ABC2345", okResp(), inv, new Date()).slice(17)).toEqual(["", "", ""]);
+    expect(L.responseToRow("ABC2345", { ...okResp(), busBack: { wanted: false, seats: 0, course: null, stop: null } }, inv, new Date()).slice(17))
+      .toEqual(["NIE", "", ""]);
+  });
+});
+
+describe("applyBusMove", () => {
+  const d = tdocV2();
+  const resp = () => ({ ...okResp(), bus: busOf({ label: "14:00 · Wrocław, Dworzec" }) });
+  it("przenosi dojazd", () => {
+    const out = L.applyBusMove(resp(), d, "there", "d1", "k").response;
+    expect(out.bus).toEqual({ wanted: true, seats: 2, course: "d1", stop: "k", label: "14:40 · Kąty" });
+    expect(out.movedBy).toBe("panel");
+    expect(out.notes).toBe("Do zobaczenia");
+  });
+  it("przypisuje powrót z miejscami z dojazdu", () =>
+    expect(L.applyBusMove(resp(), d, "back", "r2", "rw2").response.busBack)
+      .toEqual({ wanted: true, seats: 2, course: "r2", stop: "rw2", label: "Kurs 04:00 · Wrocław" }));
+  it("nie zmienia wejścia", () => {
+    const x = resp();
+    L.applyBusMove(x, d, "there", "d1", "k");
+    expect(x.bus.stop).toBe("w");
+  });
+  it.each([
+    ["zły kierunek", resp(), "back", "d1", "w"],
+    ["przystanek innego kursu", resp(), "there", "d1", "rk"],
+    ["nieznany kurs", resp(), "there", "zz", null],
+    ["bez autobusu", { ...okResp(), bus: { wanted: false, seats: 0, stop: null } }, "there", "d1", "k"],
+    ["brak odpowiedzi", null, "there", "d1", "k"],
+  ])("błąd: %s", (_, r, dir, c, s) => expect(typeof L.applyBusMove(r, d, dir, c, s).error).toBe("string"));
+});
+
+describe("driverManifest — kursy", () => {
+  const d = tdocV2();
+  const inv2 = (name: string, resp: Record<string, unknown> | null) => ({ code: name, envelopeName: name, response: resp });
+  it("sekcje w kolejności dokumentu, stara odpowiedź po nazwie, usunięty przystanek, spoza transportu", () => {
+    const out = JSON.parse(JSON.stringify(L.driverManifest(d, [
+      inv2("Kowalscy", { bus: { wanted: true, seats: 2, stop: "Kąty" }, busBack: busOf({ course: "r1", stop: "rk" }) }),
+      inv2("Nowak", { bus: busOf({ seats: 1, stop: "zniknal", label: "13:00 · Stary" }), busBack: busOf({ course: "r2", stop: "rw2", seats: 1 }) }),
+      inv2("Lis", { bus: busOf({ seats: 3, stop: null }) }),
+      inv2("Wilk", { bus: busOf({ course: "usuniety", seats: 1, label: "Dojazd · Las" }) }),
+      inv2("Nie jedzie", { bus: { wanted: false, seats: 0, stop: null } }),
+      inv2("Brak", null),
+    ])));
+    expect(out.map((s: any) => s.course && s.course.id)).toEqual(["d1", "r1", "r2", null]);
+    const d1 = out[0].entries;
+    expect(d1.map((e: any) => [e.kind, e.name, e.seats])).toEqual([
+      ["stop", "Wrocław, Dworzec", 0], ["stop", "Kąty", 2], ["unknown", "13:00 · Stary", 1], ["none", null, 3],
+    ]);
+    expect(d1[1].who).toEqual([{ name: "Kowalscy", seats: 2 }]);
+    expect(out[0].course).toEqual({ id: "d1", dir: "there", time: "13:30", seats: null, place: null });
+    expect(out[1].entries.map((e: any) => e.seats)).toEqual([2, 0]);
+    expect(out[3].entries.map((e: any) => [e.kind, e.name, e.seats])).toEqual([["unknown", "Dojazd · Las", 1]]);
+  });
+  it("bez transportu: tylko sekcja spoza listy (gdy ktoś jedzie)", () => {
+    expect(L.driverManifest(null, [])).toEqual([]);
+    const out = L.driverManifest(null, [inv2("A", { bus: { wanted: true, seats: 2, stop: "Wrocław" } })]);
+    expect(out.length).toBe(1);
+    expect(out[0].course).toBeNull();
+    expect(out[0].entries[0].name).toBe("Wrocław");
+  });
 });
