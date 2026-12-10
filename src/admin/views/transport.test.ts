@@ -45,6 +45,7 @@ const saved = (o: { save: Mock }, n = 0) => o.save.mock.calls[n][0] as Transport
 describe("transport", () => {
   it("pusty: „Zacznij od listy ze strony” zapisuje przystanki z configu w kolejności", async () => {
     const { el, o } = await mount({}, { version: 0, stops: null });
+    expect(text(el)).not.toContain("trzeba przenieść"); // przed zapisem to nie zmiana nazwy — lista z pliku strony
     btn(el, "Zacznij od listy ze strony").click();
     await flush();
     expect(saved(o).version).toBe(0);

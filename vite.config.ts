@@ -44,11 +44,12 @@ function weddingHead(): Plugin {
         const cfg = loadConfig(readWedding());
         const admin = ctx.path.includes("/admin/");
         const dj = ctx.path.includes("/dj/");
+        const driver = ctx.path.includes("/kierowca/");
         const tags = headTags(cfg, base);
-        // panel i DJ: tylko ikony, bez opisu i podglądu linku
-        const head = admin || dj ? tags.split("\n").filter((l) => l.includes("<link ")).map((l) => l.trim()).join("\n    ") : tags;
+        // panel, DJ i kierowca: tylko ikony, bez opisu i podglądu linku
+        const head = admin || dj || driver ? tags.split("\n").filter((l) => l.includes("<link ")).map((l) => l.trim()).join("\n    ") : tags;
         const couple = `${firstName(cfg.couple.bride)} & ${firstName(cfg.couple.groom)}`;
-        const title = admin ? `Panel — ${couple}` : dj ? `DJ — ${couple}` : pageTitle(cfg);
+        const title = admin ? `Panel — ${couple}` : dj ? `DJ — ${couple}` : driver ? `Kierowca — ${couple}` : pageTitle(cfg);
         return html.replace(/<title>[\s\S]*?<\/title>/, `<title>${escHtml(title)}</title>\n    ${head}`);
       },
     },
@@ -59,7 +60,7 @@ export default defineConfig({
   base: basePath(),
   plugins: [weddingHead()],
   build: {
-    rollupOptions: { input: { main: "index.html", admin: "admin/index.html", dj: "dj/index.html" } },
+    rollupOptions: { input: { main: "index.html", admin: "admin/index.html", dj: "dj/index.html", driver: "kierowca/index.html" } },
   },
   test: {
     include: ["src/**/*.test.ts", "apps-script/**/*.test.ts", "tools/**/*.test.ts"],

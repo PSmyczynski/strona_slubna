@@ -138,7 +138,7 @@ export function createTransportView(o: TransportViewOptions): { el: HTMLElement;
       ...unknown.map((g) => h("div", { class: "adm-transport__row is-warn", "data-unknown": true },
         h("div", {},
           h("strong", {}, c.unknown(g.name ?? "")), h("span", { class: "adm-muted" }, ` · ${c.persons(g.seats)}`),
-          h("p", { class: "adm-transport__warn" }, c.unknownHint),
+          d.stops === null ? null : h("p", { class: "adm-transport__warn" }, c.unknownHint),
           whoList(g)))),
       none ? h("div", { class: "adm-transport__row", "data-none": true }, h("div", {}, h("strong", {}, c.none(none.seats)), whoList(none))) : null,
       h("div", { class: "adm-actions" }, h("button", { type: "button", class: "adm-btn", onclick: () => stopForm(null, 0) }, c.add)));
