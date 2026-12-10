@@ -524,6 +524,26 @@ describe("plan sali", () => {
     expect(L.validateHallDoc(doc({ version: "3" }))).toEqual(expect.any(String));
     expect(L.validateHallDoc(null)).toEqual(expect.any(String));
   });
+  it("validateHallDoc: znaczniki opcjonalne, poprawne przechodzą", () => {
+    const withM = (markers: unknown) => L.validateHallDoc(doc({ hall: { imageId: null, aspect: 1, tables: [], markers }, assignments: {} }));
+    const m = (o: Record<string, unknown> = {}) => ({ id: "m1", kind: "main", label: "", x: 0.1, y: 1, ...o });
+    expect(withM(undefined)).toBeNull();
+    expect(withM([])).toBeNull();
+    expect(withM([m(), m({ id: "m2", kind: "other", label: "Fotobudka" }), m({ id: "m3", kind: "dj", label: "DJ Marek" })])).toBeNull();
+    expect(withM([m(), m()])).toEqual(expect.any(String));                        // powtórzony id
+    expect(withM([m({ id: "" })])).toEqual(expect.any(String));
+    expect(withM([m({ id: "x".repeat(41) })])).toEqual(expect.any(String));
+    expect(withM([m({ kind: "toilet" })])).toEqual(expect.any(String));
+    expect(withM([m({ kind: "other", label: "  " })])).toEqual(expect.any(String)); // „Inne” bez nazwy
+    expect(withM([m({ label: "x".repeat(21) })])).toEqual(expect.any(String));
+    expect(withM([m({ label: 5 })])).toEqual(expect.any(String));
+    expect(withM([m({ x: -0.01 })])).toEqual(expect.any(String));
+    expect(withM([m({ y: 1.5 })])).toEqual(expect.any(String));
+    expect(withM([null])).toEqual(expect.any(String));
+    expect(withM("x")).toEqual(expect.any(String));
+    expect(withM(Array.from({ length: 31 }, (_, i) => m({ id: "m" + i })))).toEqual(expect.any(String));
+    expect(withM(Array.from({ length: 30 }, (_, i) => m({ id: "m" + i })))).toBeNull();
+  });
   it("hallVersionOk tylko dla tej samej wersji", () => {
     expect(L.hallVersionOk(3, 3)).toBe(true);
     expect(L.hallVersionOk(3, 2)).toBe(false);

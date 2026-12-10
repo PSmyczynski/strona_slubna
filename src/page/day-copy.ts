@@ -19,6 +19,10 @@ export const dayCopy = {
     label: "Plan sali",
     zoom: "Powiększ plan sali",
     close: "Zamknij",
+    zoomIn: "Przybliż",
+    zoomOut: "Oddal",
+    /** napisy znaczników bez własnej nazwy */
+    markers: { main: "Wejście główne", side: "Wejście boczne", dj: "DJ", bar: "Bar", other: "" },
   },
   songs: {
     kicker: "Dla DJ-a",

@@ -123,8 +123,16 @@
 .hall__chair text { font-family: var(--font-serif); font-size: 14px; fill: var(--color-ink); opacity: 0.6; text-anchor: middle; dominant-baseline: central; }
 .hall__chair--on circle { fill: var(--color-rose); opacity: 1; stroke: var(--color-green-deep); stroke-width: 2.5; }
 .hall__chair--on text { fill: #fff; opacity: 1; font-weight: 700; }
+/* znaczniki: wejścia, DJ, bar, inne (te same klasy rysuje panel — reguły w admin.css) */
+.hall-marker__pin { fill: var(--color-ivory); stroke: var(--color-green-deep); stroke-width: 3; }
+.hall-marker--main .hall-marker__pin { stroke: var(--color-rose); stroke-width: 5; }
+.hall-marker__glyph { font-size: 22px; text-anchor: middle; dominant-baseline: central; }
+.hall-marker__label {
+  font-family: var(--font-serif); font-size: 22px; font-weight: 700; fill: var(--color-green-deep);
+  text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--color-cream); stroke-width: 5px; stroke-linejoin: round;
+}
 
-/* pełny ekran: plan szerszy niż telefon, przewijany palcem */
+/* pełny ekran: plan dopasowany do ekranu; + / −, dwa palce i przeciąganie przybliżają i przesuwają */
 .hall-full {
   width: 100vw;
   height: 100dvh;
@@ -136,13 +144,11 @@
   background: var(--color-cream);
 }
 .hall-full::backdrop { background: rgba(30, 46, 36, 0.85); }
-.hall-full__scroll { width: 100%; height: 100%; overflow: auto; -webkit-overflow-scrolling: touch; }
-.hall-full .hall--full { width: max(100%, 1100px); cursor: auto; border-radius: 0; }
-.hall-full__close {
-  position: fixed;
-  top: 10px;
-  right: 10px;
-  z-index: 1;
+.hall-full__scroll { width: 100%; height: 100%; overflow: hidden; }
+.hall-full .hall--full { width: 100%; height: 100%; cursor: grab; border-radius: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.hall-full__tools { position: fixed; right: 10px; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 1; display: flex; flex-direction: column; gap: 10px; }
+.hall-full__close { position: fixed; top: 10px; right: 10px; z-index: 1; }
+.hall-full__close, .hall-full__zoom {
   width: 48px;
   height: 48px;
   font-size: 30px;

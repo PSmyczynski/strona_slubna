@@ -1,6 +1,7 @@
 /** Plan sali dla gościa: rzut z Dysku + SVG ze stołami i ponumerowanymi krzesłami; dotknięcie → pełny ekran. */
-import type { Hall, SeatRef } from "../api/types";
+import type { Hall, HallMarker, SeatRef } from "../api/types";
 import { CHAIR_R, TABLE_DEPTH, hallImageUrl, seatPositions } from "./hall";
+import { attachZoom } from "./hall-zoom";
 import { dayCopy as t } from "./day-copy";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -16,6 +17,22 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
   if (text !== undefined) e.textContent = text;
   return e;
+}
+
+/** ikonka znacznika (emoji — czytelne na telefonie bez dodatkowej czcionki) */
+const GLYPH: Record<HallMarker["kind"], string> = { main: "🚪", side: "🚪", dj: "🎧", bar: "🍸", other: "📍" };
+
+export const markerLabel = (m: HallMarker): string => m.label.trim() || t.hall.markers[m.kind];
+
+/** Znacznik (kółko z ikonką i napis pod nim) w układzie viewBox planu w × h; wspólny dla strony i panelu. */
+export function renderMarker(m: HallMarker, w: number, h: number): SVGGElement {
+  const g = svgEl("g", { class: `hall-marker hall-marker--${m.kind}`, transform: `translate(${m.x * w} ${m.y * h})` });
+  g.append(
+    svgEl("circle", { class: "hall-marker__pin", r: 20 }),
+    svgEl("text", { class: "hall-marker__glyph", "aria-hidden": "true" }, GLYPH[m.kind]),
+    svgEl("text", { class: "hall-marker__label", y: 38 }, markerLabel(m)),
+  );
+  return g;
 }
 
 export function renderHall(hall: Hall, highlight: SeatRef[]): SVGSVGElement {
@@ -54,18 +71,19 @@ export function renderHall(hall: Hall, highlight: SeatRef[]): SVGSVGElement {
     });
     svg.append(g);
   }
-  svg.addEventListener("click", () => openFull(svg));
+  for (const m of hall.markers ?? []) svg.append(renderMarker(m, W, H));
+  svg.addEventListener("click", () => openFull(svg, H));
   svg.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      openFull(svg);
+      openFull(svg, H);
     }
   });
   return svg;
 }
 
-/** Pełny ekran z przewijaniem palcem: powiększona kopia planu w <dialog>. */
-function openFull(svg: SVGSVGElement): void {
+/** Pełny ekran: kopia planu w <dialog> z przybliżaniem (+ / −, dwa palce, kółko) i przesuwaniem palcem. */
+function openFull(svg: SVGSVGElement, H: number): void {
   const d = document.createElement("dialog");
   d.className = "hall-full";
   d.setAttribute("aria-label", t.hall.label);
@@ -80,7 +98,19 @@ function openFull(svg: SVGSVGElement): void {
   for (const a of ["role", "tabindex", "aria-label"]) big.removeAttribute(a);
   big.classList.add("hall--full");
   box.append(big);
-  d.append(close, box);
+  const zoom = attachZoom(big, () => ({ w: W, h: H }));
+  const tools = document.createElement("div");
+  tools.className = "hall-full__tools";
+  for (const [text, label, f] of [["+", t.hall.zoomIn, 1.5], ["−", t.hall.zoomOut, 1 / 1.5]] as const) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "hall-full__zoom";
+    b.textContent = text;
+    b.setAttribute("aria-label", label);
+    b.addEventListener("click", () => zoom.zoomBy(f));
+    tools.append(b);
+  }
+  d.append(close, box, tools);
   const done = () => {
     d.remove();
     svg.focus();
