@@ -99,6 +99,11 @@ describe("starterDoc", () => {
     const ids = [...s.items, ...s.tasks].map((x) => x.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+  it("bez daty ślubu: same pozycje i zrobiona sala, bez wyjątku", () => {
+    const s = starterDoc("", "2026-12-10", id);
+    expect(s.items).toHaveLength(17);
+    expect(s.tasks).toHaveLength(1);
+  });
   it("pomija zadania, których termin już minął", () => {
     const s = starterDoc("2028-08-18", "2028-06-01", id);
     expect(s.tasks.every((t) => t.due === null || t.due >= "2028-06-01")).toBe(true);

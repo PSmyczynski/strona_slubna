@@ -16,19 +16,22 @@ import { renderQrPanel } from "./views/qr";
 import { renderReport } from "./views/report";
 import { createHallView } from "./views/hall";
 import { renderSettings } from "./views/settings";
+import { createPlannerView } from "./views/planner";
+import { warsawDay } from "../lib/warsaw";
 import { downloadBlob } from "./download";
 import { eventLink, inviteLink } from "./links";
 import { isValidEventCode } from "../entry/mode";
 import { slug } from "./slug";
 import "./report.css";
 
-type View = "podsumowanie" | "goscie" | "odpowiedzi" | "raport" | "plan" | "ustawienia";
+type View = "podsumowanie" | "goscie" | "odpowiedzi" | "raport" | "plan" | "planer" | "ustawienia";
 const VIEWS: { id: View; label: string }[] = [
   { id: "podsumowanie", label: t.nav.summary },
   { id: "goscie", label: t.nav.guests },
   { id: "odpowiedzi", label: t.nav.responses },
   { id: "raport", label: t.nav.report },
   { id: "plan", label: t.nav.plan },
+  { id: "planer", label: t.nav.planner },
   { id: "ustawienia", label: t.nav.settings },
 ];
 const currentView = (): View => {
@@ -41,7 +44,7 @@ interface Data { invitations: AdminInvitation[]; eventCode: string | null; gener
 /** Odpowiedź przyszła już po wylogowaniu/zmianie sesji — wynik odrzucamy po cichu. */
 class StaleSession extends Error {}
 
-export function mountAdmin(root: HTMLElement, opts: { api: AdminApi; now?: () => number }): void {
+export function mountAdmin(root: HTMLElement, opts: { api: AdminApi; now?: () => number; weddingDate?: string }): void {
   const { api } = opts;
   const now = opts.now ?? (() => Date.now());
   let token: string | null = null;
@@ -53,6 +56,7 @@ export function mountAdmin(root: HTMLElement, opts: { api: AdminApi; now?: () =>
   let onHash: (() => void) | null = null;
   // widoki z własnym stanem (niezapisany plan, wpisany link) — żyją do wylogowania, nie giną przy odświeżeniu listy
   let hallView: ReturnType<typeof createHallView> | null = null;
+  let plannerView: ReturnType<typeof createPlannerView> | null = null;
   let settingsView: HTMLElement | null = null;
 
   const setHashListener = (fn: (() => void) | null) => {
@@ -68,6 +72,7 @@ export function mountAdmin(root: HTMLElement, opts: { api: AdminApi; now?: () =>
     token = null;
     data = null;
     hallView = null;
+    plannerView = null;
     settingsView = null;
     deleting.clear();
     root.replaceChildren(renderLogin({
@@ -176,6 +181,17 @@ export function mountAdmin(root: HTMLElement, opts: { api: AdminApi; now?: () =>
       });
       hallView.update(inv);
       main.replaceChildren(hallView.el);
+    }
+    else if (view === "planer") {
+      plannerView ??= createPlannerView({
+        load: () => guard((tok) => api.plannerGet(tok)),
+        save: (doc) => guard((tok) => api.plannerSave(tok, doc)),
+        weddingDate: opts.weddingDate ?? "",
+        today: () => warsawDay(new Date()),
+        notify: toast,
+      });
+      plannerView.update(inv);
+      main.replaceChildren(plannerView.el);
     }
     else if (view === "ustawienia") {
       settingsView ??= renderSettings({
@@ -360,7 +376,7 @@ if (!import.meta.env?.VITEST) {
     const root = document.querySelector<HTMLElement>("#admin");
     if (!root) return;
     const apiUrl = config.apiUrl ?? null;
-    if (adminApiAvailable(apiUrl)) mountAdmin(root, { api: createAdminApi(apiUrl) });
+    if (adminApiAvailable(apiUrl)) mountAdmin(root, { api: createAdminApi(apiUrl), weddingDate: config.date });
     else mountAdminUnavailable(root);
   })();
 }

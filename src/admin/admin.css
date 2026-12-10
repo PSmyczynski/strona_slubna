@@ -202,3 +202,17 @@ textarea.adm-input { resize: vertical; }
   .adm-hall__grid { grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; }
   .adm-hall__side { position: sticky; top: 60px; max-height: calc(100vh - 80px); overflow-y: auto; }
 }
+
+/* planer (budżet i zadania) */
+.adm-planner .adm-tile__value { font-size: 1.35rem; overflow-wrap: anywhere; }
+.adm-planner .adm-tile.is-warn { border-left-color: #9b1c1c; }
+.adm-planner .adm-tile.is-warn .adm-tile__value, .adm-planner .is-overdue, .adm-planner .adm-tile.is-warn .adm-tile__detail { color: #9b1c1c; }
+.adm-planner__budget .adm-toolbar .adm-input { max-width: 14rem; }
+.adm-planner__group + .adm-planner__group { margin-top: 1rem; }
+.adm-planner__row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding: .6rem 0; border-bottom: 1px solid #e3ebe5; }
+.adm-planner__row > :first-child { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.adm-planner__acts { margin-top: 0; align-items: flex-start; }
+.adm-badge { display: inline-block; margin-left: .5rem; padding: 0 .5rem; border-radius: 999px; background: #fbe3e3; color: #9b1c1c; font-size: .9rem; font-weight: 600; }
+.adm-planner__pay { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.adm-planner__pay .adm-input { flex: 1 1 8rem; min-width: 0; }
+.adm-planner details summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }

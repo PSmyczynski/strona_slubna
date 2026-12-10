@@ -204,4 +204,13 @@ describe("plan sali i ustawienia", () => {
     const root = await boot(api, "#ustawienia");
     expect(root.textContent).toContain("/dj/?k=DJKEY2345678");
   });
+  it("#planer: zakładka w nawigacji, wczytuje planer z tokenem i liczy gości z listy", async () => {
+    const doc = { version: 1, budget: null, tasks: [], items: [{ id: "i1", category: "Przyjęcie", name: "Sala", vendor: "", note: "",
+      pricing: "perGuest", amount: 38000, payments: [] }] };
+    const api = { list: vi.fn().mockResolvedValue(data(mkInv("AAAAAAA", "Anna"))), plannerGet: vi.fn().mockResolvedValue(doc) };
+    const root = await boot(api, "#planer");
+    expect([...root.querySelectorAll(".adm-tab")].map((a) => a.textContent)).toContain("Planer");
+    expect(api.plannerGet).toHaveBeenCalledWith("tok");
+    expect(root.querySelector('[data-tile="guests"] .adm-tile__value')!.textContent).toBe("1");
+  });
 });

@@ -114,7 +114,8 @@ export function starterDoc(weddingDate: string, today: string, newId: () => stri
   const items: PlannerItem[] = STARTER_ITEMS.map(([category, name, pricing]) =>
     ({ id: newId(), category, name, vendor: "", note: "", pricing, amount: 0, payments: [] }));
   const tasks: PlannerTask[] = [{ id: newId(), title: "Zarezerwować salę", due: null, who: "", done: true }];
-  for (const [title, months, days] of STARTER_TASKS) {
+  // bez poprawnej daty ślubu (np. testy panelu) — tylko zadania bez terminu
+  for (const [title, months, days] of /^\d{4}-\d{2}-\d{2}$/.test(weddingDate) ? STARTER_TASKS : []) {
     const due = shift(weddingDate, -months, -days);
     if (due >= today) tasks.push({ id: newId(), title, due, who: "", done: false });
   }
