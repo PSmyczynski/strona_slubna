@@ -22,7 +22,14 @@ export interface PlannerViewOptions {
 
 const c = t.planner;
 const fmtDay = (d: string) => d.split("-").reverse().join(".");
-const newId = () => crypto.randomUUID().slice(0, 8);
+/** Krótki losowy identyfikator; randomUUID działa tylko w https/localhost — po http w sieci domowej zapas z Math.random. */
+const newId = (): string => {
+  try {
+    return crypto.randomUUID().slice(0, 8);
+  } catch {
+    return "x" + Math.random().toString(36).slice(2, 9);
+  }
+};
 const isConflict = (e: unknown) => e instanceof AdminError && e.kind === "conflict";
 const errorText = (e: unknown) => (isConflict(e) ? c.conflict : adminErrorText(e));
 const zlInput = (gr: number) => (gr ? (gr / 100).toFixed(2).replace(".", ",").replace(/,00$/, "") : "");
@@ -233,6 +240,7 @@ export function createPlannerView(o: PlannerViewOptions): { el: HTMLElement; upd
   };
 
   function itemForm(it: PlannerItem | null) {
+    const id = it?.id ?? newId(); // raz na formularz: ponowienie po zgubionej odpowiedzi nie dubluje wydatku
     const name = text("pf-name", it?.name ?? "", 80);
     const categories = [...new Set(doc?.items.map((x) => x.category).filter(Boolean))];
     const category = text("pf-category", it?.category ?? "", 40, { list: "pf-categories" });
@@ -284,7 +292,7 @@ export function createPlannerView(o: PlannerViewOptions): { el: HTMLElement; upd
       const payments = pays.map((p) => ({ amount: parseZl(p.amount.value), due: p.due.value || null, paid: p.paid.checked }));
       if (gr === null || payments.some((p) => p.amount === null)) return c.amountInvalid;
       const next: PlannerItem = {
-        id: it?.id ?? newId(), category: category.value.trim(), name: name.value.trim(), vendor: vendor.value.trim(),
+        id, category: category.value.trim(), name: name.value.trim(), vendor: vendor.value.trim(),
         note: note.value.trim(), pricing: pricing.value as PlannerPricing, amount: gr,
         payments: payments as PlannerItem["payments"],
       };
@@ -297,6 +305,7 @@ export function createPlannerView(o: PlannerViewOptions): { el: HTMLElement; upd
   }
 
   function taskForm(task: PlannerTask | null) {
+    const id = task?.id ?? newId();
     const title = text("pt-title", task?.title ?? "", 120);
     const due = h("input", { type: "date", id: "pt-due", class: "adm-input" });
     due.value = task?.due ?? "";
@@ -307,7 +316,7 @@ export function createPlannerView(o: PlannerViewOptions): { el: HTMLElement; upd
       ...field("pt-who", c.who, who),
     ], () => {
       if (!title.value.trim()) return c.titleRequired;
-      const next: PlannerTask = { id: task?.id ?? newId(), title: title.value.trim(), due: due.value || null, who: who.value.trim(), done: task?.done ?? false };
+      const next: PlannerTask = { id, title: title.value.trim(), due: due.value || null, who: who.value.trim(), done: task?.done ?? false };
       return (d) => {
         const i = d.tasks.findIndex((x) => x.id === next.id);
         if (i >= 0) d.tasks[i] = next;

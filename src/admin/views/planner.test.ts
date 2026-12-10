@@ -135,6 +135,35 @@ describe("planer", () => {
     expect(modal()).toBeNull();
   });
 
+  it("ponowienie po błędzie sieci zapisuje ten sam wydatek (to samo id), nie duplikat", async () => {
+    const save = vi.fn()
+      .mockRejectedValueOnce(new AdminError("network"))
+      .mockImplementation(async (x: PlannerDoc) => ({ ...structuredClone(x), version: x.version + 1 }));
+    const { el } = await mount({ save });
+    btn(el, "+ Dodaj wydatek").click();
+    fill("pf-name", "Fotograf");
+    submit();
+    await flush();
+    submit();
+    await flush();
+    expect(save.mock.calls[1][0].items[1].id).toBe(save.mock.calls[0][0].items[1].id);
+  });
+
+  it("bez crypto.randomUUID (http w sieci domowej) dodanie zadania działa", async () => {
+    const orig = crypto.randomUUID;
+    Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+    try {
+      const { el, o } = await mount();
+      btn(el, "+ Dodaj zadanie").click();
+      fill("pt-title", "Obrączki");
+      submit();
+      await flush();
+      expect(o.save.mock.calls[0][0].tasks[2].id).toMatch(/^[A-Za-z0-9_-]{1,20}$/);
+    } finally {
+      Object.defineProperty(crypto, "randomUUID", { value: orig, configurable: true });
+    }
+  });
+
   it("kwota ujemna: komunikat, bez zapisu", async () => {
     const { el, o } = await mount();
     btn(el, "+ Dodaj wydatek").click();
