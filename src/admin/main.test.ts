@@ -213,4 +213,14 @@ describe("plan sali i ustawienia", () => {
     expect(api.plannerGet).toHaveBeenCalledWith("tok");
     expect(root.querySelector('[data-tile="guests"] .adm-tile__value')!.textContent).toBe("1");
   });
+  it("#transport: zakładka między „Plan sali” a „Planer”, wczytuje transport z tokenem", async () => {
+    const api = { list: vi.fn().mockResolvedValue(data(mkInv("AAAAAAA", "Anna"))),
+      transportGet: vi.fn().mockResolvedValue({ doc: { version: 1, stops: [{ id: "a", name: "Dworzec", time: null, lat: null, lng: null }] }, driverKey: null }) };
+    const root = await boot(api, "#transport");
+    const tabs = [...root.querySelectorAll(".adm-tab")].map((x) => x.textContent);
+    expect(tabs.indexOf("Transport")).toBe(tabs.indexOf("Plan sali") + 1);
+    expect(tabs.indexOf("Planer")).toBe(tabs.indexOf("Transport") + 1);
+    expect(api.transportGet).toHaveBeenCalledWith("tok");
+    expect(root.querySelector('[data-stop="a"]')).not.toBeNull();
+  });
 });

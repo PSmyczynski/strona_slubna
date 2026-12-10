@@ -217,3 +217,14 @@ textarea.adm-input { resize: vertical; }
 .adm-planner__pay { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .6rem; padding-bottom: .6rem; border-bottom: 1px solid #e3ebe5; }
 .adm-planner__pay .adm-input { flex: 1 1 8rem; min-width: 0; }
 .adm-planner details summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+/* Transport */
+.adm-transport__stops { list-style: none; margin: .5rem 0 0; padding: 0; }
+.adm-transport__row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding: .6rem 0; border-bottom: 1px solid #e3ebe5; }
+.adm-transport__row > :first-child { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.adm-transport__acts { margin-top: 0; align-items: flex-start; }
+.adm-transport__row.is-warn { border-left: 3px solid #9b1c1c; padding-left: .6rem; }
+.adm-transport__warn { color: #9b1c1c; margin: .3rem 0 0; }
+.adm-transport__warn:empty { display: none; }
+.adm-transport__dest { margin: .6rem 0; font-weight: 600; }
+.adm-transport details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.adm-transport__start { margin: .5rem 0 1rem; }
