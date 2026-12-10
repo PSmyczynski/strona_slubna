@@ -749,29 +749,45 @@ describe("panel administratora", () => {
     expect(t.get({ action: "invitation", code: "ABC2345" }).invitation.afterParty).toBe(true);
   });
   const tStop = (id: string, name: string, o: Record<string, unknown> = {}) => ({ id, name, time: "14:00", lat: 51.1, lng: 17.03, ...o });
-  const tDoc = (version: number, stops: unknown[] = [tStop("a", "Wrocław")]) => ({ version, stops });
-  it("transport: bez tokena unauthorized; pusty = wersja 0 i stops null; zapis podbija wersję; stara -> conflict", () => {
+  const tCourse = (id: string, dir: string, stops: unknown[], o: Record<string, unknown> = {}) =>
+    ({ id, dir, time: null, seats: null, place: null, stops, ...o });
+  const tDoc = (version: number, stops: unknown[] = [tStop("a", "Wrocław")], more: unknown[] = []) =>
+    ({ version, courses: [tCourse("d1", "there", stops), ...more] });
+  const back = (o: Record<string, unknown> = {}) => tCourse("r1", "back", [tStop("rk", "Kąty", { time: null })], { time: "01:00", ...o });
+  const bus = (o: Record<string, unknown> = {}) => ({ wanted: true, seats: 1, course: "d1", stop: "a", ...o });
+  const lastRow = (t: { resp: unknown[][] }) => t.resp[t.resp.length - 1];
+  it("transport: bez tokena unauthorized; pusty = wersja 0 i courses null; zapis podbija wersję; stara -> conflict", () => {
     const t = mk();
-    for (const op of ["transportGet", "transportSave", "driverKeyNew"]) expect(t.adm(op).error).toBe("unauthorized");
+    for (const op of ["transportGet", "transportSave", "driverKeyNew", "busMove"]) expect(t.adm(op).error).toBe("unauthorized");
     const token = t.login();
-    expect(t.adm("transportGet", { token })).toEqual({ ok: true, doc: { version: 0, stops: null }, driverKey: null });
+    expect(t.adm("transportGet", { token })).toEqual({ ok: true, doc: { version: 0, courses: null }, driverKey: null });
     expect(t.sheets.tabs["Transport"]).toBeUndefined();
     expect(t.adm("transportSave", { token, doc: tDoc(0) }).doc.version).toBe(1);
-    expect(t.adm("transportGet", { token }).doc.stops[0].name).toBe("Wrocław");
+    expect(t.adm("transportGet", { token }).doc.courses[0].stops[0].name).toBe("Wrocław");
     expect(t.adm("transportSave", { token, doc: tDoc(0) })).toEqual({ ok: false, error: "conflict" });
     expect(t.adm("transportSave", { token, doc: tDoc(1) }).doc.version).toBe(2);
+  });
+  it("transport: stary zapis (same przystanki) czytany jako kurs dojazdu", () => {
+    const t = mk();
+    const token = t.login();
+    t.sheets.tabs["Transport"] = [[JSON.stringify({ version: 4, stops: [tStop("a", "Wrocław")] })]];
+    const doc = t.adm("transportGet", { token }).doc;
+    expect(doc.version).toBe(4);
+    expect(doc.courses[0]).toMatchObject({ id: "dojazd", dir: "there", stops: [{ id: "a", name: "Wrocław" }] });
+    expect(t.get({ action: "invitation", code: "ABC2345" }).invitation.transport.courses[0].stops).toEqual([{ id: "a", name: "Wrocław", time: "14:00" }]);
   });
   it("transport: zły dokument -> invalid; za duży -> komunikat", () => {
     const t = mk();
     const token = t.login();
     expect(t.adm("transportSave", { token, doc: tDoc(0, [tStop("a", "")]) }).error).toBe("invalid");
+    expect(t.adm("transportSave", { token, doc: { version: 0, stops: [] } }).error).toBe("invalid");
     const big = Array.from({ length: 20 }, (_, i) => tStop("s" + i, "P" + i + "x".repeat(97)));
     const orig = t.sandbox.MAX_CELL_CHARS;
     t.sandbox.MAX_CELL_CHARS = 1000;
     expect(t.adm("transportSave", { token, doc: tDoc(0, big) })).toEqual({ ok: false, error: "invalid", message: "Transport jest za duży" });
     t.sandbox.MAX_CELL_CHARS = orig;
   });
-  it("kierowca: klucz z panelu, stary klucz przestaje działać, lista z nazwiskami", () => {
+  it("kierowca: klucz z panelu, stary klucz przestaje działać, kursy z nazwiskami", () => {
     const t = mk();
     const token = t.login();
     expect(t.post({ action: "driver", key: "" })).toEqual({ ok: false, error: "forbidden" });
@@ -779,26 +795,81 @@ describe("panel administratora", () => {
     expect(k1).toMatch(/^[A-Z0-9]{12}$/);
     expect(t.adm("transportGet", { token }).driverKey).toBe(k1);
     expect(t.post({ action: "driver", key: "ZLYKLUCZ1234" })).toEqual({ ok: false, error: "forbidden" });
-    t.adm("transportSave", { token, doc: tDoc(0) });
-    t.post({ action: "rsvp", code: "ABC2345", response: answer(true) });
+    t.adm("transportSave", { token, doc: tDoc(0, undefined, [back()]) });
+    t.post({ action: "rsvp", code: "ABC2345", response: { ...answer(true), bus: bus(), busBack: bus({ course: "r1", stop: "rk" }) } });
     const r = t.post({ action: "driver", key: k1.toLowerCase() });
     expect(r.ok).toBe(true);
-    expect(r.stops[0]).toMatchObject({ kind: "stop", name: "Wrocław", seats: 1, who: [{ name: "Kowalscy", seats: 1 }] });
+    expect(r.courses.map((c: any) => c.course.id)).toEqual(["d1", "r1"]);
+    expect(r.courses[0].entries[0]).toMatchObject({ kind: "stop", name: "Wrocław", seats: 1, who: [{ name: "Kowalscy", seats: 1 }] });
+    expect(r.courses[1].entries[0]).toMatchObject({ kind: "stop", name: "Kąty", seats: 1 });
     const k2 = t.adm("driverKeyNew", { token }).driverKey;
     expect(k2).not.toBe(k1);
     expect(t.post({ action: "driver", key: k1 })).toEqual({ ok: false, error: "forbidden" });
     expect(t.post({ action: "driver", key: k2 }).ok).toBe(true);
   });
-  it("zaproszenie: stops null bez transportu, potem nazwy i godziny bez współrzędnych; RSVP spoza listy odrzucone", () => {
+  it("zaproszenie: transport null bez zapisu, potem kursy bez współrzędnych; RSVP spoza kursu odrzucone", () => {
     const t = mk();
     const token = t.login();
-    expect(t.get({ action: "invitation", code: "ABC2345" }).invitation.stops).toBeNull();
-    t.adm("transportSave", { token, doc: tDoc(0, [tStop("a", "Kąty", { time: null })]) });
-    expect(t.get({ action: "invitation", code: "ABC2345" }).invitation.stops).toEqual([{ name: "Kąty", time: null }]);
-    const r = t.post({ action: "rsvp", code: "ABC2345", response: answer(true) });
-    expect(r).toEqual({ ok: false, error: "server", message: "Wybierz przystanek z listy" });
-    const ok = t.post({ action: "rsvp", code: "ABC2345", response: { ...answer(true), bus: { wanted: true, seats: 1, stop: "Kąty" } } });
-    expect(ok.ok).toBe(true);
+    expect(t.get({ action: "invitation", code: "ABC2345" }).invitation.transport).toBeNull();
+    t.adm("transportSave", { token, doc: tDoc(0, [tStop("a", "Kąty", { time: null })], [back({ place: { name: "Sala", lat: null, lng: null } })]) });
+    expect(t.get({ action: "invitation", code: "ABC2345" }).invitation.transport).toEqual({
+      courses: [
+        { id: "d1", dir: "there", time: null, seats: null, free: null, placeName: null, stops: [{ id: "a", name: "Kąty", time: null }] },
+        { id: "r1", dir: "back", time: "01:00", seats: null, free: null, placeName: "Sala", stops: [{ id: "rk", name: "Kąty", time: null }] },
+      ],
+    });
+    expect(t.post({ action: "rsvp", code: "ABC2345", response: answer(true) })).toEqual({ ok: false, error: "server", message: "Wybierz przystanek z listy" });
+    expect(t.post({ action: "rsvp", code: "ABC2345", response: { ...answer(true), bus: bus({ stop: "rk" }) } }).ok).toBe(false);
+    expect(t.post({ action: "rsvp", code: "ABC2345", response: { ...answer(true), bus: bus() } }).ok).toBe(true);
+  });
+  it("RSVP z powrotem: etykiety w arkuszu i 3 kolumny powrotu", () => {
+    const t = mk();
+    const token = t.login();
+    t.adm("transportSave", { token, doc: tDoc(0, undefined, [back()]) });
+    expect(t.post({ action: "rsvp", code: "ABC2345", response: { ...answer(true), bus: bus(), busBack: bus({ course: "r1", stop: "rk" }) } }).ok).toBe(true);
+    const row = lastRow(t);
+    expect(row[8]).toBe("14:00 · Wrocław");
+    expect(row.slice(17)).toEqual(["TAK", 1, "Kurs 01:00 · Kąty"]);
+    expect(JSON.parse(row[14] as string).busBack.label).toBe("Kurs 01:00 · Kąty");
+  });
+  it("limit miejsc: wolne w zaproszeniu, pełny kurs odrzuca, ta sama odpowiedź na przepełnionym przechodzi", () => {
+    const t = mk();
+    const token = t.login();
+    t.inv.push(["NOW2345", "Nowakowie", "Jan", "Ola", "", "", "", "", "", "", "", "TAK", "", "", "", ""]);
+    t.adm("transportSave", { token, doc: tDoc(0, undefined, [back({ seats: 2 })]) });
+    t.post({ action: "rsvp", code: "NOW2345", response: { attendance: { p1: true, p2: true }, companion: null, bus: bus({ seats: 2 }),
+      busBack: bus({ course: "r1", stop: "rk", seats: 2 }), lodging: null, notes: "" } });
+    const tr = t.get({ action: "invitation", code: "ABC2345" }).invitation.transport;
+    expect(tr.courses[1].free).toBe(0);
+    const n = t.resp.length;
+    const full = { ...answer(true), bus: bus(), busBack: bus({ course: "r1", stop: "rk" }) };
+    expect(t.post({ action: "rsvp", code: "ABC2345", response: full })).toEqual({ ok: false, error: "server", message: "Brak wolnych miejsc w tym kursie — wybierz inny" });
+    expect(t.resp.length).toBe(n);
+    // Nowakowie poprawiają tylko uwagi — kurs pełny przez nich samych, ale bez przyrostu miejsc
+    expect(t.post({ action: "rsvp", code: "NOW2345", response: { attendance: { p1: true, p2: true }, companion: null, bus: bus({ seats: 2 }),
+      busBack: bus({ course: "r1", stop: "rk", seats: 2 }), lodging: null, notes: "zmiana" } }).ok).toBe(true);
+    expect(t.get({ action: "invitation", code: "NOW2345" }).invitation.transport.courses[1].free).toBe(2);
+  });
+  it("busMove: nowy wiersz z etykietą i movedBy, stary nieaktualny; błędy bez zapisu", () => {
+    const t = mk();
+    const token = t.login();
+    t.adm("transportSave", { token, doc: tDoc(0, [tStop("a", "Wrocław"), tStop("b", "Kąty", { time: "14:40" })], [back()]) });
+    expect(t.adm("busMove", { token, code: "ABC2345", dir: "there", course: "d1", stop: "b" })).toEqual({ ok: false, error: "invalid", message: "Ten gość nie ma odpowiedzi" });
+    t.post({ action: "rsvp", code: "ABC2345", response: { ...answer(true), bus: bus() } });
+    const n = t.resp.length;
+    expect(t.adm("busMove", { token, code: "abc2345", dir: "there", course: "d1", stop: "b" })).toEqual({ ok: true });
+    expect(t.resp.length).toBe(n + 1);
+    expect(t.resp[n - 1][13]).toBe("NIE");
+    const row = lastRow(t);
+    expect(row[13]).toBe("TAK");
+    expect(row[8]).toBe("14:40 · Kąty");
+    expect(JSON.parse(row[14] as string)).toMatchObject({ movedBy: "panel", bus: { course: "d1", stop: "b", seats: 1 } });
+    expect(t.adm("busMove", { token, code: "ABC2345", dir: "back", course: "r1", stop: "rk" }).ok).toBe(true);
+    expect(lastRow(t).slice(17)).toEqual(["TAK", 1, "Kurs 01:00 · Kąty"]);
+    const m = t.resp.length;
+    expect(t.adm("busMove", { token, code: "ABC2345", dir: "back", course: "d1", stop: "a" }).error).toBe("invalid");
+    expect(t.adm("busMove", { token, code: "NIEMA22", dir: "there", course: "d1", stop: "a" }).error).toBe("invalid");
+    expect(t.resp.length).toBe(m);
   });
 });
 
@@ -906,10 +977,10 @@ describe("etapy: dzień wesela, piosenki, DJ", () => {
     const r = { ...answer(true), afterParty: { wanted: true, persons: 1 } };
     expect(t.post({ action: "rsvp", code: "ABC2345", response: r }).ok).toBe(true);
     const row = t.resp[1];
-    expect(row).toHaveLength(17);
+    expect(row).toHaveLength(20);
     expect(row[13]).toBe("TAK");
     expect(JSON.parse(row[14] as string).afterParty).toEqual({ wanted: true, persons: 1 });
-    expect(row.slice(15)).toEqual(["TAK", 1]);
+    expect(row.slice(15, 17)).toEqual(["TAK", 1]);
     expect(t.get({ action: "invitation", code: "ABC2345" }).invitation.response.afterParty.persons).toBe(1);
   });
 });

@@ -3,7 +3,7 @@
  */
 
 var INVITATION_HEADERS = ["Kod", "Na kopercie", "Osoba 1", "Osoba 2", "Osoba 3", "Osoba 4", "Osoba 5", "Osoba 6", "Osoba 7", "Osoba 8", "+1", "Autobus", "Nocleg", "Link", "Notatki", "Usunięte", "Poprawiny"];
-var RESPONSE_HEADERS = ["Czas", "Kod", "Zaproszenie", "Obecni", "Nieobecni", "Osoba towarzysząca", "Autobus", "Miejsca", "Przystanek", "Nocleg", "Osoby nocleg", "Uwagi nocleg", "Uwagi", "Aktualna", "JSON", "Poprawiny", "Osoby poprawiny"];
+var RESPONSE_HEADERS = ["Czas", "Kod", "Zaproszenie", "Obecni", "Nieobecni", "Osoba towarzysząca", "Autobus", "Miejsca", "Przystanek", "Nocleg", "Osoby nocleg", "Uwagi nocleg", "Uwagi", "Aktualna", "JSON", "Poprawiny", "Osoby poprawiny", "Powrót", "Miejsca powrót", "Kurs powrotny"];
 
 function onOpen() {
   SpreadsheetApp.getUi()

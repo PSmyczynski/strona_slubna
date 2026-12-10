@@ -15,8 +15,9 @@
  *   GET  ?action=day&code=X                 -> { ok:true, day:DayInfo }  (kod osobisty lub EVENT_CODE, inaczej forbidden)
  *   POST {action:"song", code, song, from}  -> { ok:true }  (tylko w dniu WEDDING_DATE, inaczej forbidden)
  *   POST {action:"dj", op:"list"|"mark", key, id?, played?} -> { ok:true, songs? }  (key = DJ_KEY, inaczej forbidden)
- *   POST {action:"driver", key}             -> { ok:true, stops:[driverManifest] }  (key = DRIVER_KEY z panelu, inaczej forbidden)
- * Zaproszenie ma też stops: [{name, time}] z zakładki „Transport” albo null (transport niezapisany — strona bierze listę z configu).
+ *   POST {action:"driver", key}             -> { ok:true, courses:[driverManifest] }  (key = DRIVER_KEY z panelu, inaczej forbidden)
+ * Zaproszenie ma też transport: { courses: [{id, dir, time, seats, free, placeName, stops:[{id, name, time}]}] } z zakładki
+ * „Transport” albo null (transport niezapisany — strona bierze listę przystanków z configu). free = wolne miejsca bez tego zaproszenia.
  * Panel: POST {action:"admin", op, token?...} — patrz sekcja „Panel administratora” niżej.
  * Błędy: not_found | deadline | forbidden | rate_limited | server
  */
@@ -110,11 +111,33 @@ function findInvitationBasic_(code) {
   return null;
 }
 
+/** Nowa bieżąca odpowiedź zaproszenia (poprzednie: Aktualna = NIE). Wołać pod blokadą; błąd → odpowiedź fail_. */
+function replaceCurrentResponse_(code, response, inv, now) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RESPONSES);
+  if (!sheet) return fail_("server", "Brak arkusza Odpowiedzi");
+  var last = sheet.getLastRow();
+  if (last >= 2) {
+    var codes = sheet.getRange(2, COL_CODE_RESP, last - 1, 1).getValues();
+    var cur = sheet.getRange(2, COL_CURRENT, last - 1, 1).getValues();
+    var changed = false;
+    for (var i = 0; i < codes.length; i++) {
+      if (normalizeCode_(codes[i][0]) === code && parseFlag(cur[i][0])) {
+        cur[i][0] = "NIE";
+        changed = true;
+      }
+    }
+    if (changed) sheet.getRange(2, COL_CURRENT, last - 1, 1).setValues(cur);
+  }
+  sheet.appendRow(responseToRow(code, response, inv, now));
+  SpreadsheetApp.flush();
+  return null;
+}
+
 function findInvitation_(code) {
   var inv = findInvitationBasic_(code);
   if (inv) {
     inv.response = findLatestResponse_(code);
-    inv.stops = transportStops_();
+    inv.transport = guestTransport_(code);
   }
   return inv;
 }
@@ -178,32 +201,20 @@ function handleRsvp_(code, response) {
   var inv = findInvitation_(code);
   if (!inv) return fail_("not_found");
 
-  var problem = validateResponse(response, inv);
+  var doc = transportDoc_();
+  var problem = validateResponse(response, inv, doc);
   if (problem) return fail_("server", problem);
 
-  var clean = normalizeResponse(response, inv);
+  var clean = normalizeResponse(response, inv, doc);
   clean.submittedAt = now.toISOString();
 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return fail_("server", "Zajęte, spróbuj ponownie");
   try {
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RESPONSES);
-    if (!sheet) return fail_("server", "Brak arkusza Odpowiedzi");
-    var last = sheet.getLastRow();
-    if (last >= 2) {
-      var codes = sheet.getRange(2, COL_CODE_RESP, last - 1, 1).getValues();
-      var cur = sheet.getRange(2, COL_CURRENT, last - 1, 1).getValues();
-      var changed = false;
-      for (var i = 0; i < codes.length; i++) {
-        if (normalizeCode_(codes[i][0]) === code && parseFlag(cur[i][0])) {
-          cur[i][0] = "NIE";
-          changed = true;
-        }
-      }
-      if (changed) sheet.getRange(2, COL_CURRENT, last - 1, 1).setValues(cur);
-    }
-    sheet.appendRow(responseToRow(code, clean, inv, now));
-    SpreadsheetApp.flush();
+    var full = doc && seatProblem(doc, adminInvitations_(), code, clean);
+    if (full) return fail_("server", full);
+    var err = replaceCurrentResponse_(code, clean, inv, now);
+    if (err) return err;
   } finally {
     lock.releaseLock();
   }
@@ -508,7 +519,8 @@ function syncPhotoIndex_() {
 // ---- Panel administratora ----
 // Protokół: POST {action:"admin", op, token?, ...} — login | list | save | delete | history | hallGet | hallSave |
 // hallImage | settingsGet | settingsSave | plannerGet | plannerSave {doc} (planer: budżet i zadania, wersja jak plan sali).
-// transportGet -> {doc, driverKey} | transportSave {doc} (przystanki, wersja jak planer) | driverKeyNew -> {driverKey} (nowy link kierowcy).
+// transportGet -> {doc, driverKey} | transportSave {doc} (kursy, wersja jak planer) | driverKeyNew -> {driverKey} (nowy link kierowcy) |
+// busMove {code, dir, course, stop} (przeniesienie gościa na kurs — nowa bieżąca odpowiedź z movedBy:"panel").
 // Błędy: unauthorized | rate_limited | invalid (+message) | not_found | server.
 // Hasło: tylko solony skrót (ADMIN_PASSWORD_SALT / ADMIN_PASSWORD_HASH) i sekret tokenów (ADMIN_TOKEN_SECRET)
 // w Script Properties. Hasło i token nigdy nie są logowane ani zapisywane.
@@ -559,9 +571,11 @@ function handleAdmin_(body) {
     case "plannerSave":
       return adminPlannerSave_(body.doc);
     case "transportGet":
-      return jsonOut_({ ok: true, doc: readJsonDoc_(SHEET_TRANSPORT) || { version: 0, stops: null }, driverKey: prop_("DRIVER_KEY") || null });
+      return jsonOut_({ ok: true, doc: transportDoc_() || { version: 0, courses: null }, driverKey: prop_("DRIVER_KEY") || null });
     case "transportSave":
       return adminTransportSave_(body.doc);
+    case "busMove":
+      return adminBusMove_(body);
     case "driverKeyNew":
       return adminDriverKeyNew_();
   }
@@ -877,19 +891,58 @@ function adminPlannerSave_(doc) {
 
 // ---- Transport i strona kierowcy ----
 
-/** Przystanki dla gości [{ name, time }] albo null, gdy transport nie jest jeszcze zapisany. */
-function transportStops_() {
-  var doc = readJsonDoc_(SHEET_TRANSPORT);
-  if (!doc || !Array.isArray(doc.stops)) return null;
-  return doc.stops.map(function (s) {
-    return { name: s.name, time: s.time };
+/** Transport z zakładki (stary zapis z samymi przystankami czytany jako kurs dojazdu) albo null. */
+function transportDoc_() {
+  return normalizeTransportDoc(readJsonDoc_(SHEET_TRANSPORT));
+}
+
+/** Kursy dla gościa (bez współrzędnych i nazwisk) z wolnymi miejscami liczonymi bez jego odpowiedzi; null — transport niezapisany. */
+function guestTransport_(code) {
+  var doc = transportDoc_();
+  if (!doc || !Array.isArray(doc.courses)) return null;
+  var limited = doc.courses.some(function (c) {
+    return c.seats !== null;
   });
+  var load = limited ? courseLoad(doc, adminInvitations_(), code) : {};
+  return {
+    courses: doc.courses.map(function (c) {
+      return {
+        id: c.id,
+        dir: c.dir,
+        time: c.time,
+        seats: c.seats,
+        free: c.seats === null ? null : Math.max(0, c.seats - load[c.id]),
+        placeName: c.place ? c.place.name : null,
+        stops: c.stops.map(function (s) {
+          return { id: s.id, name: s.name, time: s.time };
+        }),
+      };
+    }),
+  };
+}
+
+/** Panel przenosi gościa na inny kurs / przystanek (albo przypisuje powrót); limitu miejsc nie egzekwuje. */
+function adminBusMove_(body) {
+  var code = normalizeCode_(body.code);
+  var inv = code ? findInvitationBasic_(code) : null;
+  if (!inv) return fail_("invalid", "Nie ma takiego zaproszenia");
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return fail_("server", "Zajęte, spróbuj ponownie");
+  try {
+    var moved = applyBusMove(findLatestResponse_(code), transportDoc_(), body.dir, body.course, body.stop == null ? null : body.stop);
+    if (moved.error) return fail_("invalid", moved.error);
+    var err = replaceCurrentResponse_(code, moved.response, inv, new Date());
+    if (err) return err;
+  } finally {
+    lock.releaseLock();
+  }
+  return jsonOut_({ ok: true });
 }
 
 function adminTransportSave_(doc) {
   var problem = validateTransportDoc(doc);
   if (problem) return fail_("invalid", problem);
-  var saved = { version: doc.version + 1, stops: doc.stops };
+  var saved = { version: doc.version + 1, courses: doc.courses };
   return saveVersionedDoc_(SHEET_TRANSPORT, saved, doc.version, "Transport jest za duży") || jsonOut_({ ok: true, doc: saved });
 }
 
@@ -903,9 +956,7 @@ function adminDriverKeyNew_() {
 function handleDriver_(body) {
   var key = prop_("DRIVER_KEY");
   if (!key || !safeEqual(normalizeCode_(body.key), key)) return fail_("forbidden");
-  var doc = readJsonDoc_(SHEET_TRANSPORT);
-  var stops = doc && Array.isArray(doc.stops) ? doc.stops : [];
-  return jsonOut_({ ok: true, stops: driverManifest(stops, adminInvitations_()) });
+  return jsonOut_({ ok: true, courses: driverManifest(transportDoc_(), adminInvitations_()) });
 }
 
 /** Wszystkie nieusunięte zaproszenia jako osoby do posadzenia (z aktualnymi odpowiedziami). */

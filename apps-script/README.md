@@ -89,6 +89,8 @@ Zakładka **Planer** w panelu (budżet i zadania) też wymaga nowej wersji wdro�
 
 Zakładka **Transport** (przystanki autobusu) i strona kierowcy `/kierowca/` też wymagają nowej wersji wdrożenia. Karta „Transport” tworzy się sama przy pierwszym zapisie w panelu — do tego czasu formularz gości bierze przystanki z `wedding.json`. Link dla kierowcy tworzy się w panelu (zakładka Transport); „Nowy link” od razu unieważnia poprzedni.
 
+**Kursy dojazdu i powrotu** (zmiana z grudnia 2026): wklej nowe `Code.js`, `Logic.js` i `Setup.js`, uruchom raz `createSheets` (dopisze nagłówki „Powrót”, „Miejsca powrót”, „Kurs powrotny” — kolumny są **za** „Osoby poprawiny”, stare się nie przesuwają) i zrób nową wersję wdrożenia razem ze stroną. Zapisany wcześniej transport (same przystanki) czyta się sam jako jeden kurs dojazdu. Limit miejsc kursu sprawdza serwer przy zapisie odpowiedzi; przeniesienie gościa w panelu dopisuje nową odpowiedź z dopiskiem „zmiana w panelu”.
+
 ## 7. Co jest w arkuszu
 
 - **Odpowiedzi** — każde wysłanie formularza dodaje wiersz. Gdy gość zmieni zdanie, poprzedni wiersz dostaje `Aktualna = NIE`, a nowy `TAK`. Nie edytujcie ręcznie kolumn `Kod`, `Aktualna` i `JSON`.
