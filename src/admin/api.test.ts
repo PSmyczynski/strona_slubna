@@ -66,6 +66,32 @@ describe("createAdminApi", () => {
   });
 });
 
+describe("transport", () => {
+  it("transportGet/transportSave/driverKeyNew — protokół; conflict -> AdminError(conflict)", async () => {
+    const doc = { version: 2, stops: [{ id: "a", name: "A", time: null, lat: null, lng: null }] };
+    const f = vi.fn(() => json({ ok: true, doc: { ...doc, version: 3 } }));
+    const api = createAdminApi("https://x/exec", f as unknown as typeof fetch);
+    expect((await api.transportSave("T", doc)).version).toBe(3);
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ action: "admin", op: "transportSave", token: "T", doc });
+    await expect(mk(() => json({ ok: false, error: "conflict" })).transportSave("T", doc)).rejects.toMatchObject({ kind: "conflict" });
+    expect(await mk(() => json({ ok: true, doc, driverKey: "K" })).transportGet("T")).toEqual({ doc, driverKey: "K" });
+    expect(await mk(() => json({ ok: true, driverKey: "NOWY" })).driverKeyNew("T")).toBe("NOWY");
+  });
+  it("atrapa: pusty transport, wersje, nowy klucz", async () => {
+    const api = createAdminApi(null);
+    const { token } = await api.login("x".repeat(12));
+    expect(await api.transportGet(token)).toEqual({ doc: { version: 0, stops: null }, driverKey: null });
+    const saved = await api.transportSave(token, { version: 0, stops: [] });
+    expect(saved).toEqual({ version: 1, stops: [] });
+    await expect(api.transportSave(token, { version: 0, stops: [] })).rejects.toMatchObject({ kind: "conflict" });
+    const k1 = await api.driverKeyNew(token);
+    const k2 = await api.driverKeyNew(token);
+    expect(k1).not.toBe(k2);
+    expect((await api.transportGet(token)).driverKey).toBe(k2);
+  });
+});
+
 describe("createAdminApi(null) bez atrapy (produkcja)", () => {
   it("login kończy się błędem server, nigdy sukcesem", async () => {
     const api = createAdminApi(null, undefined, false);

@@ -1,5 +1,5 @@
 import { AdminError } from "./types";
-import type { AdminApi, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry, PlannerDoc } from "./types";
+import type { AdminApi, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry, PlannerDoc, TransportDoc } from "./types";
 import { sampleHall } from "../dev/sample-hall";
 
 // Atrapa panelu (apiUrl === null): przyjmuje DOWOLNE hasło o długości >= 12. Żadnego hasła w kodzie.
@@ -66,6 +66,8 @@ export function createMockAdminApi(): AdminApi {
     "K7M2PQX:p1": { table: "t1", seat: 0 }, "K7M2PQX:p2": { table: "t1", seat: 1 }, "ABCD234:p1": { table: "t2", seat: 0 } } };
   const settings: AdminSettings = { jamUrl: null, djKey: "DJ23456789AB", weddingDateSet: true };
   let plannerDoc: PlannerDoc = { budget: null, items: [], tasks: [], version: 0 };
+  let transportDoc: TransportDoc = { version: 0, stops: null };
+  let driverKey: string | null = null;
   const auth = (token: string) => { if (!tokens.has(token)) throw new AdminError("unauthorized"); };
   const newCode = (): string => {
     for (;;) {
@@ -153,6 +155,24 @@ export function createMockAdminApi(): AdminApi {
       if (doc.version !== plannerDoc.version) throw new AdminError("conflict");
       plannerDoc = { ...structuredClone(doc), version: doc.version + 1 };
       return structuredClone(plannerDoc);
+    },
+    async transportGet(token) {
+      await delay();
+      auth(token);
+      return { doc: structuredClone(transportDoc), driverKey };
+    },
+    async transportSave(token, doc) {
+      await delay();
+      auth(token);
+      if (doc.version !== transportDoc.version) throw new AdminError("conflict");
+      transportDoc = { version: doc.version + 1, stops: structuredClone(doc.stops) };
+      return structuredClone(transportDoc);
+    },
+    async driverKeyNew(token) {
+      await delay();
+      auth(token);
+      driverKey = Array.from({ length: 12 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join("");
+      return driverKey;
     },
   };
 }

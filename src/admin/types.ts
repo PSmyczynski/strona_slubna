@@ -83,4 +83,25 @@ export interface AdminApi {
   plannerGet(token: string): Promise<PlannerDoc>;
   /** inna wersja na serwerze → AdminError("conflict") */
   plannerSave(token: string, doc: PlannerDoc): Promise<PlannerDoc>;
+  /** doc.stops === null — transport jeszcze niezapisany; driverKey null — link kierowcy jeszcze nie utworzony */
+  transportGet(token: string): Promise<{ doc: TransportDoc; driverKey: string | null }>;
+  /** inna wersja na serwerze → AdminError("conflict") */
+  transportSave(token: string, doc: { version: number; stops: TransportStop[] }): Promise<TransportDoc>;
+  /** nowy klucz kierowcy — poprzedni link przestaje działać */
+  driverKeyNew(token: string): Promise<string>;
+}
+
+/** Przystanek autobusu (zakładka Transport). Odpowiedzi gości wiążą się z nim po nazwie. */
+export interface TransportStop {
+  id: string;
+  name: string;
+  /** „HH:MM” albo null */
+  time: string | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface TransportDoc {
+  version: number;
+  stops: TransportStop[] | null;
 }
