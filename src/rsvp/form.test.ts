@@ -340,3 +340,27 @@ describe("przystanki z panelu", () => {
     expect(el.textContent).toContain("Wybierz przystanek");
   });
 });
+
+describe("przystanki zmienione w trakcie", () => {
+  const saved = (stop: string): RsvpResponse => ({ attendance: { p1: true, p2: false }, companion: null,
+    bus: { wanted: true, seats: 1, stop }, lodging: { wanted: false, persons: 0, notes: "" }, notes: "" });
+  const change = () => [...el.querySelectorAll("button")].find((b) => b.textContent === "Zmień odpowiedź")?.click();
+  it("serwer odrzuca przystanek (usunięty w panelu) → prośba o odświeżenie, nie „spróbuj za chwilę”", async () => {
+    const submit = vi.fn(async () => { throw new ApiError("server", "Wybierz przystanek z listy"); });
+    mount(apiWith(submit), inv({ response: saved("Oleśnica") }));
+    change();
+    submitBtn().click();
+    await flush();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain(copy.rsvp.stopsChanged);
+    expect(el.textContent).not.toContain(copy.sendRejected);
+  });
+  it("pusta lista przystanków: zapisany wcześniej przystanek nie jest wysyłany", async () => {
+    const submit = vi.fn(async (_c: string, _r: RsvpResponse) => ({ ok: true as const, submittedAt: "x" }));
+    mount(apiWith(submit), inv({ response: saved("Dworzec") }), { stops: [] });
+    change();
+    submitBtn().click();
+    await flush();
+    expect(submit.mock.calls[0][1].bus).toEqual({ wanted: true, seats: 1, stop: null });
+  });
+});

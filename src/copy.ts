@@ -50,6 +50,7 @@ export const copy = {
     errBusSingle: "Zaznacz, czy skorzystasz z autobusu",
     errSeats: "Wybierz liczbę miejsc",
     errStop: "Wybierz przystanek",
+    stopsChanged: "Lista przystanków się zmieniła — odśwież stronę i wybierz przystanek jeszcze raz.",
     errLodging: "Zaznacz, czy potrzebujecie noclegu",
     errLodgingSingle: "Zaznacz, czy potrzebujesz noclegu",
     errAfterParty: (name: string) => `Zaznacz, czy ${name} będzie na poprawinach`,

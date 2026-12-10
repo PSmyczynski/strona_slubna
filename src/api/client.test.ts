@@ -40,6 +40,10 @@ describe("createApi z fetch", () => {
     await expect(mk(json({}, 500)).listPhotos("K")).rejects.toMatchObject({ kind: "server" });
     await expect(mk(Promise.resolve(new Response("<html>"))).listPhotos("K")).rejects.toMatchObject({ kind: "server" });
   });
+  it("komunikat serwera trafia do ApiError (np. „Wybierz przystanek z listy”)", async () => {
+    const api = createApi("https://x", (() => json({ ok: false, error: "server", message: "Wybierz przystanek z listy" })) as unknown as typeof fetch);
+    await expect(api.submitRsvp("K7M2PQX", resp)).rejects.toMatchObject({ kind: "server", message: "Wybierz przystanek z listy" });
+  });
   it("POST z Content-Type text/plain i treścią JSON", async () => {
     const f = vi.fn(() => json({ ok: true, submittedAt: "2026-01-01T00:00:00Z" }));
     const api = createApi("https://x", f as unknown as typeof fetch);

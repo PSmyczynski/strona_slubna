@@ -39,11 +39,15 @@ function deadlineLabel(deadline: string | null): string | null {
 }
 
 let uid = 0;
+/** Komunikat serwera (apps-script/Logic.js validateResponse), gdy przystanek zniknął z listy w panelu. */
+const STOP_REJECTED = "Wybierz przystanek z listy";
 
 export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
   const { invitation: inv, api, stops, deadline, now, contact, date } = opts;
   const stopNames = stops.map((s) => s.name);
   const state: RsvpResponse = initialState(inv);
+  // para zapisała transport bez przystanków — stary wybór odrzuciłby serwer, a gość nie ma pola, by go poprawić
+  if (stopNames.length === 0 && state.bus) state.bus.stop = null;
   /** zwracamy się do kilku osób z zaproszenia („Potwierdźcie”, „Wasza odpowiedź”) */
   const couple = inv.people.length > 1;
   /** pytania o całą grupę — z osobą towarzyszącą też („Pojedziecie autobusem?”) */
@@ -443,9 +447,11 @@ export function mountRsvp(el: HTMLElement, opts: RsvpOptions): void {
           send.removeAttribute("aria-busy");
           send.textContent = copy.rsvp.send;
           status.textContent =
-            err instanceof ApiError && (err.kind === "server" || err.kind === "forbidden")
-              ? copy.sendRejected
-              : copy.sendFailed;
+            err instanceof ApiError && err.message === STOP_REJECTED
+              ? copy.rsvp.stopsChanged
+              : err instanceof ApiError && (err.kind === "server" || err.kind === "forbidden")
+                ? copy.sendRejected
+                : copy.sendFailed;
         },
       );
     });

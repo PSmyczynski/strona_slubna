@@ -82,7 +82,7 @@ export function createApi(apiUrl: string | null, fetchImpl?: typeof fetch, allow
     );
 
   function unwrap(r: Reply): Record<string, unknown> {
-    if (!r.ok) throw new ApiError(errorKind(r.error), r.error);
+    if (!r.ok) throw new ApiError(errorKind(r.error), r.message ?? r.error);
     return r;
   }
 
