@@ -50,6 +50,23 @@ export interface AdminSettings {
   weddingDateSet: boolean;
 }
 
+/** Planer: kwoty w groszach, daty "YYYY-MM-DD". */
+export type PlannerPricing = "fixed" | "perGuest" | "perAfterParty";
+export interface PlannerPayment { amount: number; due: string | null; paid: boolean }
+export interface PlannerItem {
+  id: string;
+  category: string;
+  name: string;
+  vendor: string;
+  note: string;
+  pricing: PlannerPricing;
+  /** kwota stała albo cena za osobę */
+  amount: number;
+  payments: PlannerPayment[];
+}
+export interface PlannerTask { id: string; title: string; due: string | null; who: string; done: boolean }
+export interface PlannerDoc { budget: number | null; items: PlannerItem[]; tasks: PlannerTask[]; version: number }
+
 export interface AdminApi {
   login(password: string): Promise<{ token: string; expiresAt: number }>;
   list(token: string): Promise<{ invitations: AdminInvitation[]; eventCode: string | null; generatedAt: string }>;
@@ -63,4 +80,7 @@ export interface AdminApi {
   hallImage(token: string, base64: string): Promise<{ imageId: string }>;
   settingsGet(token: string): Promise<AdminSettings>;
   settingsSave(token: string, s: { jamUrl: string | null }): Promise<AdminSettings>;
+  plannerGet(token: string): Promise<PlannerDoc>;
+  /** inna wersja na serwerze → AdminError("conflict") */
+  plannerSave(token: string, doc: PlannerDoc): Promise<PlannerDoc>;
 }

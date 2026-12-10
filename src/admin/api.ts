@@ -1,9 +1,9 @@
 import { createCall } from "../api/transport";
 import { AdminError } from "./types";
-import type { AdminApi, AdminErrorKind, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry } from "./types";
+import type { AdminApi, AdminErrorKind, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry, PlannerDoc } from "./types";
 
 export { AdminError };
-export type { AdminApi, AdminErrorKind, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry };
+export type { AdminApi, AdminErrorKind, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry, PlannerDoc };
 
 function errorKind(error: string): AdminErrorKind {
   if (error === "unauthorized" || error === "rate_limited" || error === "invalid" || error === "not_found" || error === "conflict") return error;
@@ -18,7 +18,7 @@ export function adminApiAvailable(apiUrl: string | null, allowMock = true): bool
 
 function unavailableAdminApi(): AdminApi {
   const fail = (): Promise<never> => Promise.reject(new AdminError("server", "Brak apiUrl"));
-  return { login: fail, list: fail, save: fail, remove: fail, history: fail, hallGet: fail, hallSave: fail, hallImage: fail, settingsGet: fail, settingsSave: fail };
+  return { login: fail, list: fail, save: fail, remove: fail, history: fail, hallGet: fail, hallSave: fail, hallImage: fail, settingsGet: fail, settingsSave: fail, plannerGet: fail, plannerSave: fail };
 }
 
 /** Atrapa ładowana dynamicznie — tylko w trybie deweloperskim (nie trafia do wersji produkcyjnej). */
@@ -35,6 +35,8 @@ function lazyMockAdminApi(): AdminApi {
     hallImage: async (...a) => (await mock).hallImage(...a),
     settingsGet: async (...a) => (await mock).settingsGet(...a),
     settingsSave: async (...a) => (await mock).settingsSave(...a),
+    plannerGet: async (...a) => (await mock).plannerGet(...a),
+    plannerSave: async (...a) => (await mock).plannerSave(...a),
   };
 }
 
@@ -92,6 +94,12 @@ export function createAdminApi(apiUrl: string | null, fetchImpl?: typeof fetch, 
     },
     async settingsSave(token, s) {
       return (await op("settingsSave", { jamUrl: s.jamUrl }, token)).settings as AdminSettings;
+    },
+    async plannerGet(token) {
+      return (await op("plannerGet", {}, token)).doc as PlannerDoc;
+    },
+    async plannerSave(token, doc) {
+      return (await op("plannerSave", { doc }, token)).doc as PlannerDoc;
     },
   };
 }

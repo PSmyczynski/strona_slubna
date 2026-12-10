@@ -46,6 +46,24 @@ describe("createAdminApi", () => {
     expect(invitations).toHaveLength(6);
     await expect(api.list("zly")).rejects.toMatchObject({ kind: "unauthorized" });
   });
+  it("planer: plannerSave wysyła dokument i zwraca doc; conflict -> AdminError(conflict)", async () => {
+    const doc = { budget: null, items: [], tasks: [], version: 3 };
+    const f = vi.fn(() => json({ ok: true, doc: { ...doc, version: 4 } }));
+    const api = createAdminApi("https://x/exec", f as unknown as typeof fetch);
+    expect((await api.plannerSave("T", doc)).version).toBe(4);
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ action: "admin", op: "plannerSave", token: "T", doc });
+    await expect(mk(() => json({ ok: false, error: "conflict" })).plannerSave("T", doc)).rejects.toMatchObject({ kind: "conflict" });
+    expect(await mk(() => json({ ok: true, doc })).plannerGet("T")).toEqual(doc);
+  });
+  it("atrapa: planer pusty na start, zapis na starej wersji -> conflict", async () => {
+    const api = createAdminApi(null);
+    const { token } = await api.login("x".repeat(12));
+    const d = await api.plannerGet(token);
+    expect(d).toEqual({ budget: null, items: [], tasks: [], version: 0 });
+    expect((await api.plannerSave(token, { ...d, budget: 100 })).version).toBe(1);
+    await expect(api.plannerSave(token, d)).rejects.toMatchObject({ kind: "conflict" });
+  });
 });
 
 describe("createAdminApi(null) bez atrapy (produkcja)", () => {
