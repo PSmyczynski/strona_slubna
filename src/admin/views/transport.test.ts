@@ -164,6 +164,34 @@ describe("transport — kursy", () => {
     expect(saved(o, 1).courses[0].stops.map((s) => s.id)).toEqual(["b", "a"]);
   });
 
+  it("zmiana nazwy przystanku wybranego w starych odpowiedziach (po nazwie) pyta najpierw; anulowanie nic nie zapisuje", async () => {
+    const invs = [...riders(), rider("Stary", { wanted: true, seats: 2, stop: "Wrocław" })];
+    const { el, o } = await mount({}, doc(), null, invs);
+    btn(card(el, "d1").querySelector('[data-stop="a"]')!, "Edytuj").click();
+    fill("tf-name", "Wrocław Dworzec");
+    submit();
+    await flush();
+    expect(text(modal())).toContain("2 os.");
+    expect(text(modal())).toContain("Spoza");
+    btn(modal()!, "Anuluj").click();
+    await flush();
+    expect(o.save).not.toHaveBeenCalled();
+    submit();
+    await flush();
+    btn(modal()!, "Zmień nazwę").click();
+    await flush();
+    expect(saved(o).courses[0].stops[0].name).toBe("Wrocław Dworzec");
+  });
+
+  it("zmiana nazwy przystanku z samymi nowymi odpowiedziami (po id) — bez pytania", async () => {
+    const { el, o } = await mount();
+    btn(card(el, "d1").querySelector('[data-stop="a"]')!, "Edytuj").click();
+    fill("tf-name", "Wrocław Dworzec");
+    submit();
+    await flush();
+    expect(saved(o).courses[0].stops[0].name).toBe("Wrocław Dworzec");
+  });
+
   it("„Przenieś”: kursy tego samego kierunku, przystanki wybranego kursu, potem odświeżenie listy", async () => {
     const { el, o } = await mount();
     const row = card(el, "d1").querySelector('[data-rider="ZIELIŃS"]')!;

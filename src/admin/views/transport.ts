@@ -335,10 +335,25 @@ export function createTransportView(o: TransportViewOptions): { el: HTMLElement;
       if (p === "invalid") return c.placeInvalid;
       next = { id, name: n, time: tm || null, lat: p?.lat ?? null, lng: p?.lng ?? null };
       return null;
-    }, () => commit(inCourse(k.id, (x) => {
+    }, async () => {
+      // Stare odpowiedzi (sprzed kursów) wiążą się z przystankiem po nazwie — zmiana nazwy je odpina.
+      const legacy = s && next && next.name !== s.name ? legacySeats(k, s) : 0;
+      if (legacy > 0 && !(await confirmModal(c.renameLegacy(legacy), c.rename))) return false;
+      return commit(inCourse(k.id, (x) => {
       const st = next as TransportStop;
       return { ...x, stops: x.stops.some((y) => y.id === id) ? x.stops.map((y) => (y.id === id ? st : y)) : [...x.stops, st] };
-    })));
+      }));
+    });
+  }
+
+  /** Miejsca na przystanku z odpowiedzi bez id kursu (dopasowanych po nazwie). */
+  function legacySeats(k: Course, s: TransportStop): number {
+    const key = k.dir === "there" ? "bus" : "busBack";
+    const g = sections.find((x) => x.course?.id === k.id)?.groups.find((x) => x.stop?.id === s.id);
+    return (g?.who ?? []).filter((r) => {
+      const b = invs.find((i) => i.code === r.code)?.response?.[key];
+      return b != null && !b.course;
+    }).reduce((n, r) => n + r.seats, 0);
   }
 
   /** Przeniesienie gościa na kurs i przystanek w kierunku `dir` (albo przypisanie powrotu). Limit tylko ostrzega. */

@@ -344,6 +344,9 @@ export const t = {
     placeHint: "W Mapach Google kliknij miejsce prawym przyciskiem i skopiuj współrzędne, np. 51.0989, 17.0364.",
     nameRequired: "Podaj nazwę przystanku (do 100 znaków).",
     nameTaken: "Taki przystanek już jest w tym kursie.",
+    renameLegacy: (n: number) =>
+      `${n} os. wybrało ten przystanek przed wprowadzeniem kursów — mają go zapisanego po nazwie. Po zmianie nazwy trafią do „Spoza transportu” i trzeba je będzie przenieść.`,
+    rename: "Zmień nazwę",
     timeInvalid: "Godzina w formacie GG:MM, np. 14:00.",
     shortLink: "Skróconego linku nie da się odczytać — wklej współrzędne (w Mapach Google: prawy klik na miejscu).",
     placeInvalid: "Nie rozpoznano miejsca — wklej współrzędne, np. 51.0989, 17.0364.",
