@@ -655,3 +655,60 @@ describe("validatePlannerDoc", () => {
     expect(typeof L.validatePlannerDoc(d)).toBe("string");
   });
 });
+
+describe("validateTransportDoc", () => {
+  const stop = (o: Record<string, unknown> = {}) => ({ id: "s1", name: "Wrocław", time: "14:00", lat: 51.1, lng: 17.03, ...o });
+  const tdoc = (stops: unknown[] = [stop(), stop({ id: "s2", name: "Kąty", time: null, lat: null, lng: null })]) => ({ version: 0, stops });
+  it("akceptuje poprawny", () => expect(L.validateTransportDoc(tdoc())).toBeNull());
+  it("akceptuje pustą listę", () => expect(L.validateTransportDoc(tdoc([]))).toBeNull());
+  it.each([
+    ["brak stops", { version: 0 }],
+    ["wersja -1", { version: -1, stops: [] }],
+    ["21 przystanków", tdoc(Array.from({ length: 21 }, (_, i) => stop({ id: "s" + i, name: "P" + i })))],
+    ["złe id", tdoc([stop({ id: "a b" })])],
+    ["powtórzone id", tdoc([stop(), stop({ name: "Inny" })])],
+    ["pusta nazwa", tdoc([stop({ name: "" })])],
+    ["spacja na brzegu", tdoc([stop({ name: " Wrocław" })])],
+    ["101 znaków", tdoc([stop({ name: "x".repeat(101) })])],
+    ["nazwa bez względu na wielkość liter", tdoc([stop({ name: "Rynek" }), stop({ id: "s2", name: "rynek" })])],
+    ["czas 24:00", tdoc([stop({ time: "24:00" })])],
+    ["czas 9:00", tdoc([stop({ time: "9:00" })])],
+    ["sam lat", tdoc([stop({ lng: null })])],
+    ["lat 91", tdoc([stop({ lat: 91 })])],
+    ["lng tekst", tdoc([stop({ lng: "17" })])],
+  ])("odrzuca: %s", (_, d) => expect(typeof L.validateTransportDoc(d)).toBe("string"));
+});
+
+describe("driverManifest", () => {
+  const stops = [
+    { id: "a", name: "A", time: "14:00", lat: 51.1, lng: 17.03 },
+    { id: "b", name: "B", time: null, lat: null, lng: null },
+  ];
+  const bus = (stop: string | null, seats: number, wanted = true) => ({ bus: { wanted, seats, stop } });
+  it("grupuje po przystankach, spoza listy i bez przystanku", () => {
+    const out = L.driverManifest(stops, [
+      { envelopeName: "Kowalscy", response: bus("A", 2) },
+      { envelopeName: "Nowak", response: bus("Stary", 1) },
+      { envelopeName: "Zieliński", response: bus(null, 3) },
+      { envelopeName: "Nie jedzie", response: bus(null, 0, false) },
+      { envelopeName: "Bez odpowiedzi", response: null },
+    ]);
+    expect(JSON.parse(JSON.stringify(out))).toEqual([
+      { kind: "stop", id: "a", name: "A", time: "14:00", lat: 51.1, lng: 17.03, seats: 2, who: [{ name: "Kowalscy", seats: 2 }] },
+      { kind: "stop", id: "b", name: "B", time: null, lat: null, lng: null, seats: 0, who: [] },
+      { kind: "unknown", id: null, name: "Stary", time: null, lat: null, lng: null, seats: 1, who: [{ name: "Nowak", seats: 1 }] },
+      { kind: "none", id: null, name: null, time: null, lat: null, lng: null, seats: 3, who: [{ name: "Zieliński", seats: 3 }] },
+    ]);
+  });
+  it("bez osób bez przystanku nie ma pozycji none", () =>
+    expect(L.driverManifest(stops, []).map((e: any) => e.kind)).toEqual(["stop", "stop"]));
+});
+
+describe("validateResponse — przystanki z panelu", () => {
+  const withStops = { ...inv, stops: [{ name: "A", time: null }] };
+  const r = (stop: string | null) => ({ ...okResp(), bus: { wanted: true, seats: 2, stop } });
+  it("odrzuca przystanek spoza listy", () => expect(L.validateResponse(r("B"), withStops)).toBe("Wybierz przystanek z listy"));
+  it("akceptuje przystanek z listy", () => expect(L.validateResponse(r("A"), withStops)).toBeNull());
+  it("akceptuje brak przystanku", () => expect(L.validateResponse(r(null), withStops)).toBeNull());
+  it("bez listy z panelu — jak dawniej", () => expect(L.validateResponse(r("B"), inv)).toBeNull());
+});

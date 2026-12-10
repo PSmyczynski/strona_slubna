@@ -140,6 +140,9 @@ function validateResponse(r, inv) {
       if (r.bus.stop != null && (typeof r.bus.stop !== "string" || r.bus.stop.length > MAX_NAME)) {
         return "Nieprawidłowy przystanek";
       }
+      if (r.bus.stop != null && Array.isArray(inv.stops) && !inv.stops.some(function (s) { return s.name === r.bus.stop; })) {
+        return "Wybierz przystanek z listy";
+      }
     }
   }
 
@@ -684,6 +687,66 @@ function buildDay(doc, people, o) {
   return day;
 }
 
+// ---- Transport (przystanki autobusu z panelu) ----
+var TRANSPORT_MAX_STOPS = 20;
+
+function coordOk_(v, max) {
+  return typeof v === "number" && isFinite(v) && v >= -max && v <= max;
+}
+
+/** Transport z panelu { version, stops: [{ id, name, time, lat, lng }] }: komunikat błędu albo null. */
+function validateTransportDoc(doc) {
+  if (!isObj(doc)) return "Nieprawidłowy transport";
+  if (!isInt(doc.version, 0, 1e9)) return "Nieprawidłowa wersja transportu";
+  if (!Array.isArray(doc.stops) || doc.stops.length > TRANSPORT_MAX_STOPS) return "Najwyżej " + TRANSPORT_MAX_STOPS + " przystanków";
+  var ids = Object.create(null);
+  var names = Object.create(null);
+  for (var i = 0; i < doc.stops.length; i++) {
+    var s = doc.stops[i];
+    if (!isObj(s) || !plannerId_(s.id, ids)) return "Nieprawidłowy przystanek";
+    if (typeof s.name !== "string" || !s.name || s.name !== s.name.trim() || s.name.length > MAX_NAME) return "Nieprawidłowa nazwa przystanku";
+    var key = s.name.toLowerCase();
+    if (names[key]) return "Dwa przystanki o tej samej nazwie: " + s.name;
+    names[key] = true;
+    if (s.time !== null && (typeof s.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time))) return "Nieprawidłowa godzina przystanku";
+    var noPlace = s.lat === null && s.lng === null;
+    if (!noPlace && !(coordOk_(s.lat, 90) && coordOk_(s.lng, 180))) return "Nieprawidłowe miejsce przystanku";
+  }
+  return null;
+}
+
+/**
+ * Trasa dla kierowcy: przystanki w kolejności (także puste), potem nazwy spoza listy, na końcu „bez przystanku”.
+ * invitations = [{ envelopeName, response }]; liczą się tylko odpowiedzi z bus.wanted. Ta sama reguła co src/admin/transport.ts.
+ */
+function driverManifest(stops, invitations) {
+  function entry(kind, s, name) {
+    return { kind: kind, id: s ? s.id : null, name: name, time: s ? s.time : null, lat: s ? s.lat : null, lng: s ? s.lng : null, seats: 0, who: [] };
+  }
+  var byName = Object.create(null);
+  var out = stops.map(function (s) {
+    return (byName[s.name] = entry("stop", s, s.name));
+  });
+  var unknown = Object.create(null);
+  var none = entry("none", null, null);
+  invitations.forEach(function (inv) {
+    var b = inv.response && inv.response.bus;
+    if (!b || b.wanted !== true) return;
+    var e = !b.stop ? none : byName[b.stop] || unknown[b.stop] || (unknown[b.stop] = entry("unknown", null, b.stop));
+    e.seats += b.seats;
+    e.who.push({ name: inv.envelopeName, seats: b.seats });
+  });
+  Object.keys(unknown)
+    .sort(function (a, b) {
+      return a.localeCompare(b, "pl");
+    })
+    .forEach(function (k) {
+      out.push(unknown[k]);
+    });
+  if (none.seats > 0) out.push(none);
+  return out;
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isWeddingDay: isWeddingDay,
@@ -691,6 +754,9 @@ if (typeof module !== "undefined") {
     validateSong: validateSong,
     validateHallDoc: validateHallDoc,
     validatePlannerDoc: validatePlannerDoc,
+    validateTransportDoc: validateTransportDoc,
+    driverManifest: driverManifest,
+    TRANSPORT_MAX_STOPS: TRANSPORT_MAX_STOPS,
     hallVersionOk: hallVersionOk,
     seatablePeople: seatablePeople,
     buildDay: buildDay,

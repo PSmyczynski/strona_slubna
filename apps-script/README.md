@@ -87,6 +87,8 @@ Potem wybierzcie **Wesele → Generuj brakujące kody**. Skrypt wpisze 7-znakowy
 
 Zakładka **Planer** w panelu (budżet i zadania) też wymaga nowej wersji wdrożenia po wklejeniu nowego `Code.js` i `Logic.js`. Karta „Planer” w arkuszu tworzy się sama przy pierwszym zapisie (jeden blok JSON w A1 — czytelną kopię daje „Pobierz CSV” w panelu).
 
+Zakładka **Transport** (przystanki autobusu) i strona kierowcy `/kierowca/` też wymagają nowej wersji wdrożenia. Karta „Transport” tworzy się sama przy pierwszym zapisie w panelu — do tego czasu formularz gości bierze przystanki z `wedding.json`. Link dla kierowcy tworzy się w panelu (zakładka Transport); „Nowy link” od razu unieważnia poprzedni.
+
 ## 7. Co jest w arkuszu
 
 - **Odpowiedzi** — każde wysłanie formularza dodaje wiersz. Gdy gość zmieni zdanie, poprzedni wiersz dostaje `Aktualna = NIE`, a nowy `TAK`. Nie edytujcie ręcznie kolumn `Kod`, `Aktualna` i `JSON`.

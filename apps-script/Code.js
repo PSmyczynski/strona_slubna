@@ -15,6 +15,8 @@
  *   GET  ?action=day&code=X                 -> { ok:true, day:DayInfo }  (kod osobisty lub EVENT_CODE, inaczej forbidden)
  *   POST {action:"song", code, song, from}  -> { ok:true }  (tylko w dniu WEDDING_DATE, inaczej forbidden)
  *   POST {action:"dj", op:"list"|"mark", key, id?, played?} -> { ok:true, songs? }  (key = DJ_KEY, inaczej forbidden)
+ *   POST {action:"driver", key}             -> { ok:true, stops:[driverManifest] }  (key = DRIVER_KEY z panelu, inaczej forbidden)
+ * Zaproszenie ma też stops: [{name, time}] z zakładki „Transport” albo null (transport niezapisany — strona bierze listę z configu).
  * Panel: POST {action:"admin", op, token?...} — patrz sekcja „Panel administratora” niżej.
  * Błędy: not_found | deadline | forbidden | rate_limited | server
  */
@@ -110,7 +112,10 @@ function findInvitationBasic_(code) {
 
 function findInvitation_(code) {
   var inv = findInvitationBasic_(code);
-  if (inv) inv.response = findLatestResponse_(code);
+  if (inv) {
+    inv.response = findLatestResponse_(code);
+    inv.stops = transportStops_();
+  }
   return inv;
 }
 
@@ -148,6 +153,7 @@ function doPost(e) {
     }
     if (body && body.action === "admin") return handleAdmin_(body);
     if (body && body.action === "dj") return handleDj_(body);
+    if (body && body.action === "driver") return handleDriver_(body);
     var code = normalizeCode_(body && body.code);
     if (!code) return fail_("not_found");
     if (body.action === "song") return handleSong_(code, body);
@@ -502,6 +508,7 @@ function syncPhotoIndex_() {
 // ---- Panel administratora ----
 // Protokół: POST {action:"admin", op, token?, ...} — login | list | save | delete | history | hallGet | hallSave |
 // hallImage | settingsGet | settingsSave | plannerGet | plannerSave {doc} (planer: budżet i zadania, wersja jak plan sali).
+// transportGet -> {doc, driverKey} | transportSave {doc} (przystanki, wersja jak planer) | driverKeyNew -> {driverKey} (nowy link kierowcy).
 // Błędy: unauthorized | rate_limited | invalid (+message) | not_found | server.
 // Hasło: tylko solony skrót (ADMIN_PASSWORD_SALT / ADMIN_PASSWORD_HASH) i sekret tokenów (ADMIN_TOKEN_SECRET)
 // w Script Properties. Hasło i token nigdy nie są logowane ani zapisywane.
@@ -551,6 +558,12 @@ function handleAdmin_(body) {
       return jsonOut_({ ok: true, doc: readJsonDoc_(SHEET_PLANNER) || { budget: null, items: [], tasks: [], version: 0 } });
     case "plannerSave":
       return adminPlannerSave_(body.doc);
+    case "transportGet":
+      return jsonOut_({ ok: true, doc: readJsonDoc_(SHEET_TRANSPORT) || { version: 0, stops: null }, driverKey: prop_("DRIVER_KEY") || null });
+    case "transportSave":
+      return adminTransportSave_(body.doc);
+    case "driverKeyNew":
+      return adminDriverKeyNew_();
   }
   return fail_("invalid", "Nieznana operacja");
 }
@@ -663,7 +676,8 @@ function latestFor_(responses, code) {
   return null;
 }
 
-function adminList_() {
+/** Nieusunięte zaproszenia z aktualnymi odpowiedziami (format panelu). */
+function adminInvitations_() {
   var table = readInvitationTable_();
   var responses = readAllResponses_();
   var list = [];
@@ -677,6 +691,11 @@ function adminList_() {
       list.push(a);
     });
   }
+  return list;
+}
+
+function adminList_() {
+  var list = adminInvitations_();
   var eventCode = normalizeEventCode(prop_("EVENT_CODE"));
   return jsonOut_({ ok: true, invitations: list, eventCode: eventCode || null, generatedAt: new Date().toISOString() });
 }
@@ -794,6 +813,7 @@ function adminHistory_(code) {
 var SHEET_HALL = "Plan sali";
 var SHEET_SONGS = "Piosenki";
 var SHEET_PLANNER = "Planer";
+var SHEET_TRANSPORT = "Transport";
 var HALL_FOLDER = "Plan sali";
 var DAY_CACHE_SEC = 60;
 var MAX_CELL_CHARS = 50000; // limit znaków jednej komórki arkusza
@@ -853,6 +873,39 @@ function adminPlannerSave_(doc) {
   if (problem) return fail_("invalid", problem);
   var saved = { budget: doc.budget, items: doc.items, tasks: doc.tasks, version: doc.version + 1 };
   return saveVersionedDoc_(SHEET_PLANNER, saved, doc.version, "Planer jest za duży") || jsonOut_({ ok: true, doc: saved });
+}
+
+// ---- Transport i strona kierowcy ----
+
+/** Przystanki dla gości [{ name, time }] albo null, gdy transport nie jest jeszcze zapisany. */
+function transportStops_() {
+  var doc = readJsonDoc_(SHEET_TRANSPORT);
+  if (!doc || !Array.isArray(doc.stops)) return null;
+  return doc.stops.map(function (s) {
+    return { name: s.name, time: s.time };
+  });
+}
+
+function adminTransportSave_(doc) {
+  var problem = validateTransportDoc(doc);
+  if (problem) return fail_("invalid", problem);
+  var saved = { version: doc.version + 1, stops: doc.stops };
+  return saveVersionedDoc_(SHEET_TRANSPORT, saved, doc.version, "Transport jest za duży") || jsonOut_({ ok: true, doc: saved });
+}
+
+/** Nowy klucz kierowcy — poprzedni link przestaje działać od razu. */
+function adminDriverKeyNew_() {
+  var key = generateCode(new Set(), Math.random, DJ_KEY_LENGTH);
+  PropertiesService.getScriptProperties().setProperty("DRIVER_KEY", key);
+  return jsonOut_({ ok: true, driverKey: key });
+}
+
+function handleDriver_(body) {
+  var key = prop_("DRIVER_KEY");
+  if (!key || !safeEqual(normalizeCode_(body.key), key)) return fail_("forbidden");
+  var doc = readJsonDoc_(SHEET_TRANSPORT);
+  var stops = doc && Array.isArray(doc.stops) ? doc.stops : [];
+  return jsonOut_({ ok: true, stops: driverManifest(stops, adminInvitations_()) });
 }
 
 /** Wszystkie nieusunięte zaproszenia jako osoby do posadzenia (z aktualnymi odpowiedziami). */
