@@ -16,7 +16,12 @@ function field(v: string | number): string {
   return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** CSV dla polskiego Excela: BOM, średniki, CRLF. `base` — adres strony do kolumny „Link”. */
+/** CSV dla polskiego Excela: BOM, średniki, CRLF, pola zabezpieczone przed formułami. */
+export function csvTable(header: string[], rows: (string | number)[][]): string {
+  return "﻿" + [header, ...rows].map((r) => r.map(field).join(";")).join("\r\n");
+}
+
+/** Zaproszenia jako CSV. `base` — adres strony do kolumny „Link”. */
 export function toCsv(invs: AdminInvitation[], opts: { base?: string } = {}): string {
   const yn = (b: boolean) => (b ? "Tak" : "Nie");
   const rows = invs.map((i) => {
@@ -36,7 +41,7 @@ export function toCsv(invs: AdminInvitation[], opts: { base?: string } = {}): st
       r?.notes ?? "",
       i.respondedAt ? fmtDate(i.respondedAt) : "",
       opts.base ? inviteLink(opts.base, i.code) : "",
-    ].map(field).join(";");
+    ];
   });
-  return "﻿" + [CSV_HEADER.map(field).join(";"), ...rows].join("\r\n");
+  return csvTable(CSV_HEADER, rows);
 }
