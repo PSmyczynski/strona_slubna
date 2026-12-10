@@ -15,6 +15,8 @@ export interface RsvpResponse {
    */
   afterParty?: { wanted: boolean; persons: number; who?: Record<string, boolean> } | null;
   submittedAt?: string;
+  /** "panel" — odpowiedź dopisana przez przeniesienie gościa w panelu (Transport) */
+  movedBy?: string;
 }
 
 /** Przystanek dla gościa (z zakładki Transport w panelu). */

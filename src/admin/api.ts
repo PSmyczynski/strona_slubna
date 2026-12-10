@@ -1,4 +1,5 @@
 import { createCall } from "../api/transport";
+import { normalizeTransportDoc } from "../lib/courses";
 import { AdminError } from "./types";
 import type { AdminApi, AdminErrorKind, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry, PlannerDoc, TransportDoc } from "./types";
 
@@ -18,7 +19,7 @@ export function adminApiAvailable(apiUrl: string | null, allowMock = true): bool
 
 function unavailableAdminApi(): AdminApi {
   const fail = (): Promise<never> => Promise.reject(new AdminError("server", "Brak apiUrl"));
-  return { login: fail, list: fail, save: fail, remove: fail, history: fail, hallGet: fail, hallSave: fail, hallImage: fail, settingsGet: fail, settingsSave: fail, plannerGet: fail, plannerSave: fail, transportGet: fail, transportSave: fail, driverKeyNew: fail };
+  return { login: fail, list: fail, save: fail, remove: fail, history: fail, hallGet: fail, hallSave: fail, hallImage: fail, settingsGet: fail, settingsSave: fail, plannerGet: fail, plannerSave: fail, transportGet: fail, transportSave: fail, busMove: fail, driverKeyNew: fail };
 }
 
 /** Atrapa ładowana dynamicznie — tylko w trybie deweloperskim (nie trafia do wersji produkcyjnej). */
@@ -39,6 +40,7 @@ function lazyMockAdminApi(): AdminApi {
     plannerSave: async (...a) => (await mock).plannerSave(...a),
     transportGet: async (...a) => (await mock).transportGet(...a),
     transportSave: async (...a) => (await mock).transportSave(...a),
+    busMove: async (...a) => (await mock).busMove(...a),
     driverKeyNew: async (...a) => (await mock).driverKeyNew(...a),
   };
 }
@@ -106,10 +108,13 @@ export function createAdminApi(apiUrl: string | null, fetchImpl?: typeof fetch, 
     },
     async transportGet(token) {
       const r = await op("transportGet", {}, token);
-      return { doc: r.doc as TransportDoc, driverKey: (r.driverKey as string | null) ?? null };
+      return { doc: normalizeTransportDoc(r.doc as TransportDoc), driverKey: (r.driverKey as string | null) ?? null };
     },
     async transportSave(token, doc) {
       return (await op("transportSave", { doc }, token)).doc as TransportDoc;
+    },
+    async busMove(token, m) {
+      await op("busMove", { ...m }, token);
     },
     async driverKeyNew(token) {
       return (await op("driverKeyNew", {}, token)).driverKey as string;

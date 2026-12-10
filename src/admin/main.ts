@@ -48,7 +48,7 @@ class StaleSession extends Error {}
 
 export function mountAdmin(
   root: HTMLElement,
-  opts: { api: AdminApi; now?: () => number; weddingDate?: string; transport?: { stops: string[]; destination: string | null } },
+  opts: { api: AdminApi; now?: () => number; weddingDate?: string; transport?: { stops: string[]; destination: string | null; start: string | null } },
 ): void {
   const { api } = opts;
   const now = opts.now ?? (() => Date.now());
@@ -193,9 +193,12 @@ export function mountAdmin(
       transportView ??= createTransportView({
         load: () => guard((tok) => api.transportGet(tok)),
         save: (doc) => guard((tok) => api.transportSave(tok, doc)),
+        move: (m) => guard((tok) => api.busMove(tok, m)),
+        reload: () => refresh(),
         newKey: () => guard((tok) => api.driverKeyNew(tok)),
         starterNames: opts.transport?.stops ?? [],
         destination: opts.transport?.destination ?? null,
+        receptionName: opts.transport?.start ?? null,
         base: currentSite().base,
         onCopy: (url) => void copyLink(url),
         notify: toast,
@@ -400,7 +403,7 @@ if (!import.meta.env?.VITEST) {
     if (adminApiAvailable(apiUrl)) mountAdmin(root, {
       api: createAdminApi(apiUrl),
       weddingDate: config.date,
-      transport: { stops: config.bus.stops, destination: config.ceremony?.name ?? config.reception.name },
+      transport: { stops: config.bus.stops, destination: config.ceremony?.name ?? config.reception.name, start: config.reception.name },
     });
     else mountAdminUnavailable(root);
   })();

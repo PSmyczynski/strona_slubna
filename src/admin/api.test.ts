@@ -68,7 +68,7 @@ describe("createAdminApi", () => {
 
 describe("transport", () => {
   it("transportGet/transportSave/driverKeyNew — protokół; conflict -> AdminError(conflict)", async () => {
-    const doc = { version: 2, stops: [{ id: "a", name: "A", time: null, lat: null, lng: null }] };
+    const doc = { version: 2, courses: [{ id: "d1", dir: "there" as const, time: null, seats: null, place: null, stops: [{ id: "a", name: "A", time: null, lat: null, lng: null }] }] };
     const f = vi.fn(() => json({ ok: true, doc: { ...doc, version: 3 } }));
     const api = createAdminApi("https://x/exec", f as unknown as typeof fetch);
     expect((await api.transportSave("T", doc)).version).toBe(3);
@@ -77,18 +77,41 @@ describe("transport", () => {
     await expect(mk(() => json({ ok: false, error: "conflict" })).transportSave("T", doc)).rejects.toMatchObject({ kind: "conflict" });
     expect(await mk(() => json({ ok: true, doc, driverKey: "K" })).transportGet("T")).toEqual({ doc, driverKey: "K" });
     expect(await mk(() => json({ ok: true, driverKey: "NOWY" })).driverKeyNew("T")).toBe("NOWY");
+    // stary zapis z serwera (same przystanki) → kurs dojazdu
+    const old = await mk(() => json({ ok: true, doc: { version: 4, stops: [] }, driverKey: null })).transportGet("T");
+    expect(old.doc.courses?.[0]).toMatchObject({ id: "dojazd", dir: "there" });
+    const g = vi.fn(() => json({ ok: true }));
+    await createAdminApi("https://x/exec", g as unknown as typeof fetch).busMove("T", { code: "K", dir: "back", course: "r1", stop: null });
+    const [, init2] = g.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init2.body))).toEqual({ action: "admin", op: "busMove", token: "T", code: "K", dir: "back", course: "r1", stop: null });
   });
   it("atrapa: pusty transport, wersje, nowy klucz", async () => {
     const api = createAdminApi(null);
     const { token } = await api.login("x".repeat(12));
-    expect(await api.transportGet(token)).toEqual({ doc: { version: 0, stops: null }, driverKey: null });
-    const saved = await api.transportSave(token, { version: 0, stops: [] });
-    expect(saved).toEqual({ version: 1, stops: [] });
-    await expect(api.transportSave(token, { version: 0, stops: [] })).rejects.toMatchObject({ kind: "conflict" });
+    expect(await api.transportGet(token)).toEqual({ doc: { version: 0, courses: null }, driverKey: null });
+    const saved = await api.transportSave(token, { version: 0, courses: [] });
+    expect(saved).toEqual({ version: 1, courses: [] });
+    await expect(api.transportSave(token, { version: 0, courses: [] })).rejects.toMatchObject({ kind: "conflict" });
     const k1 = await api.driverKeyNew(token);
     const k2 = await api.driverKeyNew(token);
     expect(k1).not.toBe(k2);
     expect((await api.transportGet(token)).driverKey).toBe(k2);
+  });
+});
+
+describe("atrapa: busMove", () => {
+  it("przenosi gościa, dopisuje historię z movedBy; błąd bez autobusu", async () => {
+    const api = createAdminApi(null);
+    const { token } = await api.login("x".repeat(12));
+    await api.transportSave(token, { version: 0, courses: [
+      { id: "d1", dir: "there", time: null, seats: null, place: null, stops: [{ id: "o", name: "Oleśnica", time: "14:00", lat: null, lng: null }] },
+      { id: "r1", dir: "back", time: "01:00", seats: null, place: null, stops: [{ id: "rk", name: "Kąty", time: null, lat: null, lng: null }] },
+    ] });
+    await api.busMove(token, { code: "K7M2PQX", dir: "back", course: "r1", stop: "rk" });
+    const inv = (await api.list(token)).invitations.find((i) => i.code === "K7M2PQX")!;
+    expect(inv.response?.busBack).toEqual({ wanted: true, seats: 3, course: "r1", stop: "rk", label: "Kurs 01:00 · Kąty" });
+    expect((await api.history(token, "K7M2PQX"))[0].response.movedBy).toBe("panel");
+    await expect(api.busMove(token, { code: "ABCD234", dir: "there", course: "d1", stop: "o" })).rejects.toMatchObject({ kind: "invalid" });
   });
 });
 

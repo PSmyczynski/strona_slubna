@@ -6,7 +6,7 @@ import { t } from "./copy";
 
 export const CSV_HEADER = [
   "Kod", "Na kopercie", "Osoby", "Status", "Będą", "Nie będą", "Osoba towarzysząca", "Autobus", "Miejsca",
-  "Przystanek", "Nocleg", "Osoby nocleg", "Uwagi nocleg", "Poprawiny", "Osoby poprawiny", "Uwagi", "Data odpowiedzi", "Link",
+  "Przystanek", "Powrót", "Miejsca powrót", "Kurs powrotny", "Nocleg", "Osoby nocleg", "Uwagi nocleg", "Poprawiny", "Osoby poprawiny", "Uwagi", "Data odpowiedzi", "Link",
 ];
 
 /** Pole CSV (Excel PL: średnik). Początek =,+,-,@ neutralizujemy apostrofem (wstrzyknięcie formuł z danych gości). */
@@ -32,7 +32,10 @@ export function toCsv(invs: AdminInvitation[], opts: { base?: string } = {}): st
       r?.companion?.trim() ?? "",
       r ? yn(!!r.bus?.wanted) : "",
       r?.bus?.wanted ? r.bus.seats : "",
-      r?.bus?.wanted ? (r.bus.stop ?? "") : "",
+      r?.bus?.wanted ? (r.bus.label ?? r.bus.stop ?? "") : "",
+      r?.busBack ? yn(r.busBack.wanted) : "",
+      r?.busBack?.wanted ? r.busBack.seats : "",
+      r?.busBack?.wanted ? (r.busBack.label ?? "") : "",
       r ? yn(!!r.lodging?.wanted) : "",
       r?.lodging?.wanted ? r.lodging.persons : "",
       r?.lodging?.wanted ? r.lodging.notes : "",

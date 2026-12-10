@@ -228,3 +228,10 @@ textarea.adm-input { resize: vertical; }
 .adm-transport__dest { margin: .6rem 0; font-weight: 600; }
 .adm-transport details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .adm-transport__start { margin: .5rem 0 1rem; }
+.adm-transport__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem 1rem; }
+.adm-transport__head .adm-h2 { margin-bottom: 0; }
+.adm-transport__load { font-weight: 600; white-space: nowrap; }
+.adm-transport__course.is-over { border-left: 4px solid #9b1c1c; }
+.adm-transport__course.is-over .adm-transport__load { color: #9b1c1c; }
+.adm-transport__rider { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .8rem; }
+.adm-transport__rider > span { min-width: 0; overflow-wrap: anywhere; }

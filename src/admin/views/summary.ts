@@ -30,6 +30,7 @@ export function renderSummary(s: Summary, invs: AdminInvitation[], generatedAt: 
       tile(c.tiles.pending, s.pendingPersons, nInvitations(s.pendingInvitations)),
       s.undeclaredPersons > 0 ? tile(c.tiles.undeclared, s.undeclaredPersons, nInvitations(s.undeclaredInvitations)) : null,
       tile(c.tiles.bus, s.bus.total),
+      s.bus.back > 0 ? tile(c.tiles.busBack, s.bus.back) : null,
       tile(c.tiles.lodging, s.lodging.total),
       after ? tile(c.tiles.afterParty, s.afterParty.total) : null),
     h("div", { class: "adm-columns" },

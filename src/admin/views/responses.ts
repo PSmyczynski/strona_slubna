@@ -16,7 +16,8 @@ export function describeResponse(slots: string[], r: RsvpResponse): HTMLElement 
   return h("div", { class: "adm-resp" },
     h("ul", { class: "adm-list adm-list--tight" }, ...people),
     r.companion ? h("p", {}, `${c.companion}: ${r.companion}`) : null,
-    r.bus ? h("p", {}, r.bus.wanted ? c.bus(r.bus.seats, r.bus.stop || NO_STOP) : c.noBus) : null,
+    r.bus ? h("p", {}, r.bus.wanted ? c.bus(r.bus.seats, r.bus.label || r.bus.stop || NO_STOP) : c.noBus) : null,
+    r.busBack ? h("p", {}, r.busBack.wanted ? c.busBack(r.busBack.seats, r.busBack.label || NO_STOP) : c.noBusBack) : null,
     r.lodging ? h("p", {}, r.lodging.wanted ? `${c.lodging(r.lodging.persons)}${r.lodging.notes ? ` (${r.lodging.notes})` : ""}` : c.noLodging) : null,
     r.notes.trim() ? h("p", { class: "adm-quote" }, `${c.notes}: ${r.notes}`) : null);
 }
@@ -43,6 +44,7 @@ export function renderHistory(inv: AdminInvitation, entries: HistoryEntry[]): HT
       ? h("p", { class: "adm-muted" }, t.responses.historyEmpty)
       : h("div", { class: "adm-stack" }, ...entries.map((e, i) =>
           h("article", { class: "adm-card adm-card--flat" },
-            h("p", { class: "adm-muted" }, `${fmtDate(e.submittedAt)} ${i === 0 ? t.responses.current : ""}`),
+            h("p", { class: "adm-muted" }, [fmtDate(e.submittedAt), i === 0 ? t.responses.current : "",
+              e.response.movedBy === "panel" ? t.responses.movedByPanel : ""].filter(Boolean).join(" ")),
             describeResponse(inv.slots, e.response)))));
 }

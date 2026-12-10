@@ -1,3 +1,4 @@
+import type { Course, Dir, TransportDoc } from "../lib/courses";
 import type { Hall, RsvpResponse, SeatRef } from "../api/types";
 
 export interface AdminInvitationInput {
@@ -83,25 +84,22 @@ export interface AdminApi {
   plannerGet(token: string): Promise<PlannerDoc>;
   /** inna wersja na serwerze → AdminError("conflict") */
   plannerSave(token: string, doc: PlannerDoc): Promise<PlannerDoc>;
-  /** doc.stops === null — transport jeszcze niezapisany; driverKey null — link kierowcy jeszcze nie utworzony */
+  /** doc.courses === null — transport jeszcze niezapisany; driverKey null — link kierowcy jeszcze nie utworzony */
   transportGet(token: string): Promise<{ doc: TransportDoc; driverKey: string | null }>;
   /** inna wersja na serwerze → AdminError("conflict") */
-  transportSave(token: string, doc: { version: number; stops: TransportStop[] }): Promise<TransportDoc>;
+  transportSave(token: string, doc: { version: number; courses: Course[] }): Promise<TransportDoc>;
+  /** przeniesienie gościa na kurs / przystanek (nowa bieżąca odpowiedź); błąd → AdminError("invalid", komunikat) */
+  busMove(token: string, m: BusMove): Promise<void>;
   /** nowy klucz kierowcy — poprzedni link przestaje działać */
   driverKeyNew(token: string): Promise<string>;
 }
 
-/** Przystanek autobusu (zakładka Transport). Odpowiedzi gości wiążą się z nim po nazwie. */
-export interface TransportStop {
-  id: string;
-  name: string;
-  /** „HH:MM” albo null */
-  time: string | null;
-  lat: number | null;
-  lng: number | null;
-}
+/** Transport: kursy dojazdu i powrotu (model w src/lib/courses.ts, lustro apps-script/Logic.js). */
+export type { Course, CourseStop as TransportStop, TransportDoc } from "../lib/courses";
 
-export interface TransportDoc {
-  version: number;
-  stops: TransportStop[] | null;
+export interface BusMove {
+  code: string;
+  dir: Dir;
+  course: string;
+  stop: string | null;
 }

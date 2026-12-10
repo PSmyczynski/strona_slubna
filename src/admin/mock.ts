@@ -1,4 +1,5 @@
 import { AdminError } from "./types";
+import { busLabel } from "../lib/courses";
 import type { AdminApi, AdminInvitation, AdminInvitationInput, AdminSettings, HallDoc, HistoryEntry, PlannerDoc, TransportDoc } from "./types";
 import { sampleHall } from "../dev/sample-hall";
 
@@ -66,7 +67,7 @@ export function createMockAdminApi(): AdminApi {
     "K7M2PQX:p1": { table: "t1", seat: 0 }, "K7M2PQX:p2": { table: "t1", seat: 1 }, "ABCD234:p1": { table: "t2", seat: 0 } } };
   const settings: AdminSettings = { jamUrl: null, djKey: "DJ23456789AB", weddingDateSet: true };
   let plannerDoc: PlannerDoc = { budget: null, items: [], tasks: [], version: 0 };
-  let transportDoc: TransportDoc = { version: 0, stops: null };
+  let transportDoc: TransportDoc = { version: 0, courses: null };
   let driverKey: string | null = null;
   const auth = (token: string) => { if (!tokens.has(token)) throw new AdminError("unauthorized"); };
   const newCode = (): string => {
@@ -165,8 +166,25 @@ export function createMockAdminApi(): AdminApi {
       await delay();
       auth(token);
       if (doc.version !== transportDoc.version) throw new AdminError("conflict");
-      transportDoc = { version: doc.version + 1, stops: structuredClone(doc.stops) };
+      transportDoc = { version: doc.version + 1, courses: structuredClone(doc.courses) };
       return structuredClone(transportDoc);
+    },
+    async busMove(token, m) {
+      await delay();
+      auth(token);
+      // ta sama reguła co applyBusMove w apps-script/Logic.js (bez limitu miejsc)
+      const inv = invitations.find((i) => i.code === m.code);
+      const r = inv?.response;
+      const course = transportDoc.courses?.find((c) => c.id === m.course && c.dir === m.dir);
+      const stop = course?.stops.find((s) => s.id === m.stop) ?? null;
+      const key = m.dir === "there" ? "bus" : "busBack";
+      const base = r?.[key]?.wanted ? r[key] : m.dir === "back" && r?.bus?.wanted ? r.bus : null;
+      if (!inv || !r || !course || (m.stop ? !stop : course.stops.length > 0) || !base) throw new AdminError("invalid", "Nie da się przenieść");
+      const at = new Date().toISOString();
+      inv.response = { ...structuredClone(r), [key]: { wanted: true, seats: base.seats, course: course.id, stop: stop?.id ?? null,
+        label: busLabel(course, stop) }, movedBy: "panel", submittedAt: at };
+      inv.respondedAt = at;
+      history.set(inv.code, [{ submittedAt: at, response: inv.response }, ...(history.get(inv.code) ?? [])]);
     },
     async driverKeyNew(token) {
       await delay();

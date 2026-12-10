@@ -215,7 +215,8 @@ describe("plan sali i ustawienia", () => {
   });
   it("#transport: zakładka między „Plan sali” a „Planer”, wczytuje transport z tokenem", async () => {
     const api = { list: vi.fn().mockResolvedValue(data(mkInv("AAAAAAA", "Anna"))),
-      transportGet: vi.fn().mockResolvedValue({ doc: { version: 1, stops: [{ id: "a", name: "Dworzec", time: null, lat: null, lng: null }] }, driverKey: null }) };
+      transportGet: vi.fn().mockResolvedValue({ doc: { version: 1, courses: [{ id: "d1", dir: "there", time: null, seats: null, place: null,
+        stops: [{ id: "a", name: "Dworzec", time: null, lat: null, lng: null }] }] }, driverKey: null }) };
     const root = await boot(api, "#transport");
     const tabs = [...root.querySelectorAll(".adm-tab")].map((x) => x.textContent);
     expect(tabs.indexOf("Transport")).toBe(tabs.indexOf("Plan sali") + 1);

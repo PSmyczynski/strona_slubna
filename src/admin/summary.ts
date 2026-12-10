@@ -15,7 +15,8 @@ export interface Summary {
   /** Osoby dopisane do zaproszenia już po odpowiedzi — nie są ani „bez odpowiedzi”, ani w odpowiedziach. */
   undeclaredPersons: number;
   undeclaredInvitations: number;
-  bus: { total: number; byStop: { stop: string; seats: number; who: string[] }[] };
+  /** byStop — dojazd wg etykiety (albo nazwy w starszych odpowiedziach); back — miejsca w powrotach */
+  bus: { total: number; back: number; byStop: { stop: string; seats: number; who: string[] }[] };
   lodging: { total: number; list: { envelopeName: string; persons: number; notes: string }[] };
   /** names: kto z zaproszenia (null = stara odpowiedź bez `who`, sama liczba) */
   afterParty: { total: number; list: { envelopeName: string; persons: number; names: string[] | null }[] };
@@ -38,7 +39,7 @@ export function invitationStatus(inv: AdminInvitation): InvitationStatus {
 export function summarize(invs: AdminInvitation[]): Summary {
   let invitedPersons = 0, plusOneAllowed = 0, attending = 0, companions = 0, declined = 0;
   let undeclaredPersons = 0, undeclaredInvitations = 0;
-  let pendingInvitations = 0, pendingPersons = 0, busTotal = 0, lodgingTotal = 0;
+  let pendingInvitations = 0, pendingPersons = 0, busTotal = 0, backTotal = 0, lodgingTotal = 0;
   let last: string | null = null;
   const stops = new Map<string, { stop: string; seats: number; who: string[] }>();
   const lodgingList: Summary["lodging"]["list"] = [];
@@ -68,12 +69,13 @@ export function summarize(invs: AdminInvitation[]): Summary {
     if (r.companion && r.companion.trim() && yes >= 1) companions++;
     if (r.bus?.wanted) {
       busTotal += r.bus.seats;
-      const stop = r.bus.stop || NO_STOP;
+      const stop = r.bus.label || r.bus.stop || NO_STOP;
       const e = stops.get(stop) ?? { stop, seats: 0, who: [] };
       e.seats += r.bus.seats;
       e.who.push(inv.envelopeName);
       stops.set(stop, e);
     }
+    if (r.busBack?.wanted) backTotal += r.busBack.seats;
     if (r.lodging?.wanted) {
       lodgingTotal += r.lodging.persons;
       lodgingList.push({ envelopeName: inv.envelopeName, persons: r.lodging.persons, notes: r.lodging.notes });
@@ -91,7 +93,7 @@ export function summarize(invs: AdminInvitation[]): Summary {
     invitations: invs.length, invitedPersons, plusOneAllowed, attending, companions,
     totalAttending: attending + companions, declined, pendingInvitations, pendingPersons,
     undeclaredPersons, undeclaredInvitations,
-    bus: { total: busTotal, byStop: [...stops.values()].sort((a, b) => a.stop.localeCompare(b.stop, "pl")) },
+    bus: { total: busTotal, back: backTotal, byStop: [...stops.values()].sort((a, b) => a.stop.localeCompare(b.stop, "pl")) },
     lodging: { total: lodgingTotal, list: lodgingList },
     afterParty: { total: afterTotal, list: afterList },
     remarks, lastResponseAt: last,

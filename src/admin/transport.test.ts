@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { driverLink, parsePlace, starterStops, stopGroups } from "./transport";
-import type { AdminInvitation, TransportStop } from "./types";
+import { backUnknown, courseGroups, driverLink, parsePlace, starterCourses } from "./transport";
+import type { AdminInvitation, Course, TransportDoc, TransportStop } from "./types";
+import type { RsvpResponse } from "../api/types";
 
 describe("parsePlace", () => {
   it.each([
@@ -17,35 +18,53 @@ describe("parsePlace", () => {
   ])("%s", (text, want) => expect(parsePlace(text)).toEqual(want));
 });
 
-const stop = (id: string, name: string): TransportStop => ({ id, name, time: null, lat: null, lng: null });
-const invite = (envelopeName: string, bus: { wanted: boolean; seats: number; stop: string | null } | null): AdminInvitation =>
-  ({ envelopeName, response: bus === undefined ? null : { attendance: {}, companion: null, bus, lodging: null, notes: "" } }) as unknown as AdminInvitation;
+const stop = (id: string, name: string, time: string | null = null): TransportStop => ({ id, name, time, lat: null, lng: null });
+const course = (o: Partial<Course> & Pick<Course, "id" | "dir">): Course => ({ time: null, seats: null, place: null, stops: [], ...o });
+const doc: TransportDoc = { version: 1, courses: [
+  course({ id: "d1", dir: "there", seats: 10, stops: [stop("a", "A", "14:00"), stop("b", "B")] }),
+  course({ id: "r1", dir: "back", time: "01:00", stops: [stop("rk", "Kąty")] }),
+] };
+const invite = (code: string, response: Partial<RsvpResponse> | null): AdminInvitation =>
+  ({ code, envelopeName: code, response: response && { attendance: {}, companion: null, bus: null, lodging: null, notes: "", ...response } }) as unknown as AdminInvitation;
 
-describe("stopGroups", () => {
-  it("przystanki w kolejności, spoza listy, bez przystanku (jak driverManifest)", () => {
-    const g = stopGroups([stop("a", "A"), stop("b", "B")], [
-      invite("Kowalscy", { wanted: true, seats: 2, stop: "A" }),
-      invite("Nowak", { wanted: true, seats: 1, stop: "Stary" }),
-      invite("Zieliński", { wanted: true, seats: 3, stop: null }),
-      invite("Nie jedzie", { wanted: false, seats: 0, stop: null }),
-      { envelopeName: "Bez odpowiedzi", response: null } as unknown as AdminInvitation,
+describe("courseGroups", () => {
+  it("sekcje kursów jak driverManifest: przystanki, spoza listy, bez przystanku; zajętość; spoza transportu na końcu", () => {
+    const g = courseGroups(doc, [
+      invite("Kowalscy", { bus: { wanted: true, seats: 2, stop: "A" }, busBack: { wanted: true, seats: 2, course: "r1", stop: "rk" } }),
+      invite("Nowak", { bus: { wanted: true, seats: 1, course: "d1", stop: "zniknal", label: "13:00 · Stary" } }),
+      invite("Lis", { bus: { wanted: true, seats: 3, course: "d1", stop: null } }),
+      invite("Wilk", { bus: { wanted: true, seats: 1, course: "usuniety", stop: "x", label: "Dojazd · Las" } }),
+      invite("Nie", { bus: { wanted: false, seats: 0, stop: null } }),
+      invite("Brak", null),
     ]);
-    expect(g.map((x) => [x.kind, x.name, x.seats, x.who])).toEqual([
-      ["stop", "A", 2, [{ name: "Kowalscy", seats: 2 }]],
-      ["stop", "B", 0, []],
-      ["unknown", "Stary", 1, [{ name: "Nowak", seats: 1 }]],
-      ["none", null, 3, [{ name: "Zieliński", seats: 3 }]],
-    ]);
-    expect(g[0].stop?.id).toBe("a");
+    expect(g.map((x) => [x.course?.id ?? null, x.load])).toEqual([["d1", 6], ["r1", 2], [null, 1]]);
+    expect(g[0].groups.map((x) => [x.kind, x.name, x.seats])).toEqual([["stop", "A", 2], ["stop", "B", 0], ["unknown", "13:00 · Stary", 1], ["none", null, 3]]);
+    expect(g[0].groups[0].who).toEqual([{ code: "Kowalscy", name: "Kowalscy", seats: 2 }]);
+    expect(g[0].groups[0].stop?.id).toBe("a");
+    expect(g[2].groups.map((x) => [x.kind, x.name])).toEqual([["unknown", "Dojazd · Las"]]);
   });
-  it("transport niezapisany (null) → wszystkie nazwy spoza listy", () =>
-    expect(stopGroups(null, [invite("K", { wanted: true, seats: 1, stop: "A" })]).map((x) => x.kind)).toEqual(["unknown"]));
+  it("transport niezapisany → jedna sekcja spoza transportu (gdy ktoś jedzie)", () => {
+    expect(courseGroups({ version: 0, courses: null }, [])).toEqual([]);
+    expect(courseGroups({ version: 0, courses: null }, [invite("K", { bus: { wanted: true, seats: 1, stop: "A" } })])[0].course).toBeNull();
+  });
 });
 
-describe("starterStops i driverLink", () => {
-  it("starterStops: nazwy z configu w kolejności, bez godzin i miejsc", () => {
+describe("backUnknown", () => {
+  it("jadą na ślub, nie odpowiadali o powrót — tylko gdy są kursy powrotu", () => {
+    const invs = [
+      invite("Stary", { bus: { wanted: true, seats: 2, stop: "A" } }),
+      invite("Odpowiedział", { bus: { wanted: true, seats: 1, stop: "A" }, busBack: { wanted: false, seats: 0, course: null, stop: null } }),
+      invite("Nie jedzie", { bus: { wanted: false, seats: 0, stop: null } }),
+    ];
+    expect(backUnknown(doc, invs)).toEqual([{ code: "Stary", name: "Stary", seats: 2 }]);
+    expect(backUnknown({ version: 1, courses: [doc.courses![0]] }, invs)).toEqual([]);
+  });
+});
+
+describe("starterCourses i driverLink", () => {
+  it("starterCourses: jeden kurs dojazdu z nazwami z configu", () => {
     let i = 0;
-    expect(starterStops(["A", "B"], () => "s" + ++i)).toEqual([stop("s1", "A"), stop("s2", "B")]);
+    expect(starterCourses(["A", "B"], () => "s" + ++i)).toEqual([course({ id: "s1", dir: "there", stops: [stop("s2", "A"), stop("s3", "B")] })]);
   });
   it("driverLink koduje klucz", () =>
     expect(driverLink("https://wesele.example", "AB C")).toBe("https://wesele.example/kierowca/?k=AB%20C"));

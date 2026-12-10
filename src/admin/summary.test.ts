@@ -36,6 +36,7 @@ describe("summarize", () => {
     expect(s.bus.total).toBe(4);
     expect(s.bus.byStop.map((b) => [b.stop, b.seats])).toEqual([["bez przystanku", 1], ["Oleśnica", 3]]);
     expect(s.bus.byStop[1].who).toEqual(["Anna i Tomek"]);
+    expect(s.bus.back).toBe(0);
   });
   it("nocleg i uwagi tylko z odpowiedzi", () => {
     expect(s.lodging.total).toBe(1);
@@ -91,5 +92,19 @@ describe("poprawiny", () => {
     const resp = { ...invs[0].response!, afterParty: { wanted: true, persons: 2, who: { p1: false, p2: true, "+1": true } } };
     const s = summarize([{ ...invs[0], afterParty: true, response: resp }]);
     expect(s.afterParty.list).toEqual([{ envelopeName: "Anna i Tomek", persons: 2, names: ["Tomek", "Ola"] }]);
+  });
+});
+
+describe("summary — kursy", () => {
+  it("dojazd wg etykiety, powrót osobno", () => {
+    const inv = (code: string, response: Record<string, unknown>) => ({ code, envelopeName: code, slots: ["A", "", "", "", "", "", "", ""],
+      plusOne: false, bus: true, lodging: false, notes: "", respondedAt: null,
+      response: { attendance: { p1: true }, companion: null, bus: null, lodging: null, notes: "", ...response } }) as unknown as AdminInvitation;
+    const s = summarize([
+      inv("A", { bus: { wanted: true, seats: 2, course: "d1", stop: "w", label: "14:00 · Wrocław" }, busBack: { wanted: true, seats: 2, course: "r1", stop: "rk", label: "Kurs 01:00 · Kąty" } }),
+      inv("B", { bus: { wanted: true, seats: 1, stop: "Wrocław" }, busBack: { wanted: false, seats: 0, course: null, stop: null } }),
+    ]);
+    expect(s.bus.byStop.map((b) => b.stop)).toEqual(["14:00 · Wrocław", "Wrocław"]);
+    expect(s.bus.back).toBe(2);
   });
 });
