@@ -1,0 +1,54 @@
+@import "@fontsource/italiana/400.css";
+@import "@fontsource/cormorant-garamond/600.css";
+@import "@fontsource/cormorant-garamond/700.css";
+@import "../styles/tokens.css";
+
+/* Strona kierowcy: czytana w dzień, w kabinie — jasne tło, duży kontrast, duże przyciski. */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; min-height: 100svh; background: #f7f4ec; color: #1d2b22;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1.125rem; line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+h1, h2, p, ol { margin: 0; }
+button { font: inherit; }
+:focus-visible { outline: 3px solid #2f5d43; outline-offset: 2px; }
+
+#driver {
+  max-width: 44rem; margin: 0 auto;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 2rem max(1rem, env(safe-area-inset-left));
+}
+.drv-head { margin-bottom: 1rem; }
+.drv-head h1 { font-family: var(--font-caps); font-weight: 400; font-size: clamp(1.5rem, 6vw, 2.2rem); color: #2f5d43; }
+.drv-status { min-height: 1.4em; font-size: 1rem; color: #9b1c1c; }
+
+.drv-route { list-style: none; padding: 0; display: grid; gap: 0.6rem; }
+.drv-course + .drv-course { margin-top: 1.75rem; }
+.drv-course__title { font-size: 1.25rem; margin-bottom: 0.6rem; color: #2f5d43; }
+.drv-course__route { margin-top: 0.75rem; }
+.drv-row {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1rem;
+  background: #fff; border-radius: 0.75rem; border-left: 5px solid #2f5d43; box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+.drv-row.is-warn { border-left-color: #b45309; background: #fff8eb; }
+.drv-row__main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.drv-row__title { font-size: 1.3rem; font-weight: 700; }
+.drv-time { display: inline-block; margin-right: 0.5rem; color: #2f5d43; }
+.drv-count { font-weight: 700; color: #2f5d43; }
+.drv-who, .drv-addr { margin-top: 0.2rem; font-size: 1rem; color: #4a5a50; }
+
+.drv-nav, .drv-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0.5rem 1rem;
+  border-radius: 0.6rem; border: 2px solid #2f5d43; background: #fff; color: #2f5d43; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.drv-btn--primary, .drv-nav { background: #2f5d43; color: #fff; }
+.drv-info { margin-top: 1.25rem; padding: 0.85rem 1rem; background: #fff; border-radius: 0.75rem; }
+.drv-info h2 { font-size: 1.1rem; margin-bottom: 0.3rem; }
+.drv-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.25rem; }
+.drv-message { padding: 2rem 0; font-size: clamp(1.3rem, 4vw, 1.8rem); text-align: center; }
+
+@media (max-width: 30rem) {
+  .drv-row { flex-wrap: wrap; }
+  .drv-nav, .drv-actions .drv-btn, .drv-course__route { width: 100%; }
+}

@@ -1,0 +1,116 @@
+/* Koperta i animacja otwarcia — „Zaczarowany ogród”: zielona koperta z koronkową klapką i pieczęcią z kości słoniowej
+   (wzór: zaproszenie blahaus z TikToka) na tle rozmytych białych róż. Wszystkie klasy z przedrostkiem env-.
+   Kompozycja koperty w jednej jednostce: --ew (szerokość koperty, ustawia JS). */
+
+html.env-locked { overflow: hidden; }
+/* pas paska przewijania w trakcie otwierania przechodzi w kolor papieru strony */
+html.env-lit { background-color: var(--color-cream); transition: background-color .8s ease; }
+/* elementy pierwszego ekranu, które mają się pojawić dopiero po zniknięciu koperty (np. „Przewiń”) */
+html.env-locked [data-envelope-reveal] { opacity: 0 !important; }
+[data-env-focus]:focus { outline: none; }
+
+.env-stage {
+  position: fixed; inset: 0; z-index: 1000; overflow: hidden;
+  font-family: var(--font-serif); font-size: 18px; line-height: 1.55; color: var(--color-ink);
+  font-variant-numeric: lining-nums; -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none;
+  --env-linen: url("/img/envelope/linen-720.webp");   /* kwadratowy wycinek lnu, 720 px — faktura papieru koperty */
+}
+.env-stage:focus { outline: none; }
+.env-stage [hidden] { display: none !important; }
+:where(.env-stage) button { font: inherit; color: inherit; }
+.env-stage :focus-visible { outline: 2px solid var(--color-ivory); outline-offset: 3px; }
+.env-stage img { display: block; }
+
+/* tło: różowe piwonie w zieleni, rozmyte już w pliku (żadnych filtrów w przeglądarce), rozjaśnione mgiełką */
+.env-bg { position: absolute; inset: 0; background: #9db8a0 url("/img/envelope/bg-garden-1400.webp") center/cover; }
+.env-bg::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(90% 75% at 50% 48%, rgba(250, 247, 241, .18), rgba(53, 81, 63, .42) 100%); }
+@media (max-width: 599px) {
+  .env-bg { background-image: url("/img/envelope/bg-garden-900.webp"); background-size: auto 140%; background-position: 40% 50%; }
+}
+
+/* cała koperta (warstwy, pieczęć, napisy) — przy otwarciu jedzie do kieszeni na stronie */
+.env-obj { position: absolute; inset: 0; transform-origin: 0 0; }
+
+/* warstwy koperty */
+.env-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.env-eshadow { z-index: 1; border-radius: 3px;
+  box-shadow: 0 2px 3px rgba(18, 32, 24, .35), 0 18px 34px rgba(18, 32, 24, .35), 0 50px 90px rgba(18, 32, 24, .3); }
+.env-back { z-index: 1; }
+.env-front, .env-bottom { z-index: 4; }
+.env-flapshadow, .env-textlayer { z-index: 5; }
+.env-flapwrap { z-index: 6; }
+.env-seal, .env-hint { z-index: 7; }
+.env-skip { z-index: 8; }
+
+/* papier koperty: zieleń ogrodu z fakturą lnu */
+.env-tex { position: absolute; inset: 0;
+  background-color: var(--color-green-paper); background-image: var(--env-linen); background-size: cover; background-position: center;
+  background-blend-mode: soft-light; }
+.env-back .env-tex { background-color: var(--color-green-paper-deep); }
+.env-front .env-tex::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(90% 60% at 50% 60%, rgba(250, 248, 230, .06), rgba(12, 24, 16, .18)); }
+.env-bottom .env-tex::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(250, 248, 230, .08), rgba(12, 24, 16, .12)); }
+.env-seams { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+
+/* klapka: trójkąt z koronką wzdłuż krawędzi */
+.env-flap { position: absolute; left: 0; top: 0; width: 100%; }
+.env-face { position: absolute; inset: 0; overflow: hidden; }
+.env-flapshadow { overflow: hidden; }
+.env-face--front .env-tex::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(250, 248, 230, .10), rgba(0,0,0,0) 45%, rgba(12, 24, 16, .16)); }
+.env-lace { position: absolute; left: 0; top: 0; height: 48px; transform-origin: 0 8px;
+  background: url("/img/envelope/flap-lace.webp") 0 0 / 760px 48px no-repeat; pointer-events: none; }
+.env-lace-half { position: absolute; inset: 0; pointer-events: none; }
+.env-lace--shadow { background-image: url("/img/envelope/flap-lace-shadow.webp"); }
+/* koronka z pliku jest bordowa — tu przefarbowana na ecru z nutą szałwii (filtr statyczny, nie animowany) */
+.env-lace:not(.env-lace--shadow) { filter: hue-rotate(100deg) saturate(.22) brightness(2.1); }
+
+/* napisy na kopercie: kość słoniowa na oliwce; wielkie litery z CSS (w DOM zwykły zapis) */
+.env-txt { position: absolute; left: 0; right: 0; text-align: center; color: var(--color-ivory); pointer-events: none;
+  text-shadow: 0 1px 0 rgba(18, 32, 24, .45); }
+/* powitanie na kieszeni, jak linia adresata: odręczne „Kochani” nad wersalikami imion. Wszystko w jednostkach --ew
+   (ta sama kompozycja na każdym telefonie), z czytelnym minimum na najmniejszych ekranach */
+.env-to__script { display: block; font-family: var(--font-script); font-size: max(24px, calc(var(--ew, 343px) * .095)); line-height: 1;
+  color: var(--color-ivory); opacity: .95; }
+.env-to__caps { display: block; margin-top: calc(var(--ew, 343px) * .024); font-size: max(10px, calc(var(--ew, 343px) * .036)); font-weight: 500;
+  letter-spacing: .36em; text-indent: .36em; text-transform: uppercase; white-space: nowrap; }
+/* koperta pozioma (komputer) */
+.env-stage--wide .env-to__script { font-size: clamp(36px, calc(var(--ew) * .054), 56px); }
+.env-stage--wide .env-to__caps { margin-top: clamp(10px, calc(var(--ew) * .015), 16px); font-size: clamp(13px, calc(var(--ew) * .019), 19px);
+  letter-spacing: .46em; text-indent: .46em; }
+
+.env-hint {
+  position: absolute; left: 0; top: 0; transform: translateX(-50%);
+  background: none; border: 0; cursor: pointer; padding: 13px 12px; min-height: 44px;
+  color: var(--color-ivory); font-size: max(10px, calc(var(--ew, 343px) * .031)); font-weight: 600; letter-spacing: .38em; text-indent: .38em;
+  white-space: nowrap; text-transform: uppercase;
+  text-shadow: 0 1px 0 rgba(18, 32, 24, .45);
+  display: flex; align-items: center; gap: calc(var(--ew, 343px) * .03);
+}
+.env-hint::before, .env-hint::after { content: ""; width: calc(var(--ew, 343px) * .055); height: 1px; background: currentColor; opacity: .5; }
+.env-stage--wide .env-hint { font-size: clamp(11.5px, calc(var(--ew) * .015), 14px); letter-spacing: .42em; text-indent: .42em; gap: 12px; }
+.env-stage--wide .env-hint::before, .env-stage--wide .env-hint::after { width: 22px; }
+
+/* „Pomiń” — tylko przy kolejnej wizycie; na jasnym tle z różami w ciemnej oliwce */
+.env-skip { position: absolute; top: max(6px, env(safe-area-inset-top)); right: max(6px, env(safe-area-inset-right));
+  background: rgba(250, 247, 241, .82); border: 0; border-radius: 999px; cursor: pointer; min-height: 44px; padding: 12px 18px; margin: 4px;
+  color: var(--color-green-deep); font-size: 11px; font-weight: 600; letter-spacing: .34em; text-indent: .34em; text-transform: uppercase;
+  opacity: .72; transition: opacity .2s ease; }
+.env-skip:hover, .env-skip:focus-visible { opacity: 1; }
+.env-skip:focus-visible { outline-color: var(--color-green-deep); }
+
+/* pieczęć z kości słoniowej: wypalone obrazy WebP (całość i cień) */
+.env-seal { position: absolute; left: 0; top: 0; width: 176px; height: 176px; border: 0; background: none; cursor: pointer; padding: 0;
+  border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.env-seal:focus-visible { outline-offset: 8px; }
+.env-seal__in { position: absolute; inset: 0; }
+.env-seal img { position: absolute; left: var(--ix, -14%); top: var(--iy, -14%); width: var(--is, 128%); height: var(--is, 128%); max-width: none; pointer-events: none; }
+/* połówki po pęknięciu (leżą pod całą pieczęcią) i okruchy wosku */
+.env-seal__left { transform-origin: 38% 52%; }
+.env-seal__right { transform-origin: 64% 52%; }
+.env-seal .env-seal__crumb { width: auto; height: auto; opacity: 0; }
+
+/* tylko na czas animacji */
+.env-stage--anim .env-obj, .env-stage--anim .env-bg, .env-stage--anim .env-seal__in, .env-stage--anim .env-seal img { will-change: transform, opacity; }

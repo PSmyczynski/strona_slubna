@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Natalia &amp; Piotr — makieta wieczorna, odsłona 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&family=Pinyon+Script&display=swap" rel="stylesheet">
+<style>
+  /* Odsłona 1 — „Sklepienie”: Cormorant Garamond + Jost + Pinyon Script,
+     okrągła pieczęć z nieregularnym brzegiem, ornament łuku, jedna duża poświata świecy. */
+  :root {
+    --bg: #1C120D;          /* głęboki brąz prawie czarny (posadzka, kute żyrandole) */
+    --bg-raised: #28190F;   /* jaśniejsza warstwa sekcji */
+    --brick: #A4492F;       /* cegła sklepień */
+    --brick-deep: #7A3221;  /* cień wosku */
+    --gold: #C9A15B;        /* stare złoto kolumn */
+    --gold-dim: #8C6E3D;
+    --paper: #F1E6CF;       /* kremowy papier koperty/karty */
+    --paper-shade: #DDCBA8;
+    --ink: #3B2417;         /* atrament na papierze */
+    --text: #EADBC0;        /* tekst na ciemnym tle */
+    --text-muted: #B9A487;
+    --glow: 255, 176, 92;   /* barwa płomienia (rgb) */
+
+    --serif: "Cormorant Garamond", "Georgia", serif;
+    --sans: "Jost", "Segoe UI", sans-serif;
+    --script: "Pinyon Script", cursive;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); }
+  body {
+    font-family: var(--sans);
+    font-weight: 300;
+    font-size: 17px;
+    line-height: 1.6;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--gold); }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 2px; }
+  [tabindex="-1"]:focus { outline: none; }
+
+  /* ---------- Ekran koperty ---------- */
+  .stage {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2.2rem;
+    padding: 2rem 1.25rem;
+    background:
+      radial-gradient(ellipse 70% 45% at 50% 48%, rgba(var(--glow), .22), transparent 70%),
+      radial-gradient(ellipse 120% 80% at 50% 110%, rgba(164, 73, 47, .18), transparent 60%),
+      var(--bg);
+    z-index: 10;
+    transition: opacity .8s ease;
+  }
+  .stage::before { /* łuki sklepienia w tle */
+    content: ""; position: absolute; inset: 0;
+    background:
+      radial-gradient(circle at 50% 100%, transparent 62%, rgba(201,161,91,.10) 62.3%, transparent 62.8%) 50% 0 / 140% 60% no-repeat;
+    pointer-events: none;
+    animation: flicker 5s ease-in-out infinite;
+  }
+  .stage.is-gone { opacity: 0; pointer-events: none; }
+  .stage.is-opening .open-btn, .stage.is-opening .stage-hint { opacity: 0; transition: opacity .4s ease; }
+  .stage-hint {
+    font-family: var(--serif); font-style: italic;
+    color: var(--text-muted); font-size: 1.05rem; text-align: center;
+  }
+
+  .envelope {
+    position: relative;
+    width: min(330px, 86vw);
+    aspect-ratio: 1.5;
+    perspective: 1200px;
+    filter: drop-shadow(0 18px 30px rgba(0,0,0,.55)) drop-shadow(0 0 40px rgba(var(--glow), .18));
+  }
+  .env-back, .env-pocket, .env-flap, .card { position: absolute; }
+  .env-back {
+    inset: 0; background: var(--paper-shade); border-radius: 4px;
+  }
+  .card {
+    left: 6%; right: 6%; top: 6%; height: 88%;
+    background: var(--paper);
+    border-radius: 2px;
+    color: var(--ink);
+    text-align: center;
+    padding: 1.1rem .8rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem;
+    z-index: 2;
+    transform: translateY(0);
+    box-shadow: inset 0 0 0 1px rgba(140,110,61,.35), inset 0 0 0 5px var(--paper), inset 0 0 0 6px rgba(140,110,61,.25);
+  }
+  .card .c-small { font-family: var(--serif); font-style: italic; font-size: .95rem; }
+  .card .c-names { font-family: var(--script); font-size: 2.1rem; line-height: 1.1; color: var(--brick-deep); }
+  .card .c-date { font-family: var(--serif); font-size: 1.05rem; letter-spacing: .08em; font-weight: 500; }
+  .env-pocket {
+    inset: 0; z-index: 3;
+    background: var(--paper);
+    clip-path: polygon(0 0, 50% 46%, 100% 0, 100% 100%, 0 100%);
+    border-radius: 4px;
+    background-image:
+      linear-gradient(to top right, transparent 49.6%, rgba(140,110,61,.22) 50%, transparent 50.4%),
+      linear-gradient(to top left, transparent 49.6%, rgba(140,110,61,.22) 50%, transparent 50.4%);
+    background-size: 50% 100%, 50% 100%;
+    background-position: left bottom, right bottom;
+    background-repeat: no-repeat;
+    background-color: var(--paper);
+  }
+  .addressee {
+    position: absolute; left: 0; right: 0; bottom: 6%;
+    text-align: center; z-index: 4;
+    font-family: var(--script); font-size: 1.75rem; color: var(--ink);
+    transition: opacity .4s ease;
+  }
+  .env-flap {
+    left: 0; right: 0; top: 0; height: 52%;
+    z-index: 5;
+    transform-origin: 50% 0;
+    transform-style: preserve-3d;
+    transition: transform .8s cubic-bezier(.5,.05,.3,1);
+  }
+  .env-flap::before, .env-flap::after {
+    content: ""; position: absolute; inset: 0;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    backface-visibility: hidden;
+  }
+  .env-flap::before { background: linear-gradient(180deg, #F6EDDA, var(--paper)); }
+  /* wewnętrzna strona klapki: po obrocie rodzica wierzchołek ma wskazywać w górę */
+  .env-flap::after  { background: linear-gradient(0deg, #E6D6B5, var(--paper-shade)); transform: rotateX(180deg); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+  /* pieczęć */
+  .seal {
+    position: absolute; left: 50%; top: 50%;
+    width: 78px; height: 78px; margin: -39px 0 0 -39px;
+    z-index: 6;
+    border: 0; background: none; cursor: pointer;
+  }
+  .seal-half {
+    position: absolute; inset: 0;
+    transition: transform .55s cubic-bezier(.3,.1,.3,1), opacity .55s ease;
+  }
+  .seal-half.l { clip-path: polygon(0 0, 52% 0, 44% 38%, 55% 62%, 47% 100%, 0 100%); }
+  .seal-half.r { clip-path: polygon(52% 0, 100% 0, 100% 100%, 47% 100%, 55% 62%, 44% 38%); }
+  .seal svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+
+  /* sekwencja otwarcia (≤ 3,5 s) */
+  .envelope.opening .seal-half.l { transform: translate(-26px, 34px) rotate(-28deg); opacity: 0; }
+  .envelope.opening .seal-half.r { transform: translate(26px, 30px) rotate(24deg); opacity: 0; }
+  .envelope.opening .addressee { opacity: 0; }
+  .envelope.opening .env-flap { transform: rotateX(180deg); transition-delay: .45s; }
+  .envelope.flap-back .env-flap { z-index: 1; }
+  .envelope.opening .card {
+    transform: translateY(-62%);
+    transition: transform .9s cubic-bezier(.3,.1,.2,1) 1.35s;
+  }
+
+  @keyframes flicker {
+    0%, 100% { opacity: 1; }
+    40% { opacity: .82; }
+    55% { opacity: .95; }
+    70% { opacity: .78; }
+  }
+
+  .open-btn {
+    font-family: var(--sans); font-weight: 400; font-size: .95rem; letter-spacing: .04em;
+    color: var(--bg); background: var(--gold);
+    border: 0; border-radius: 999px; padding: .8rem 1.6rem; cursor: pointer;
+    box-shadow: 0 0 24px rgba(var(--glow), .25);
+  }
+
+  /* ---------- Strona informacyjna ---------- */
+  .site { opacity: 0; transition: opacity .9s ease; }
+  .site.is-visible { opacity: 1; }
+
+  .hero {
+    min-height: 100vh; min-height: 100svh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center;
+    padding: 3rem 1.5rem 3.5rem;
+    position: relative;
+    background: radial-gradient(ellipse 80% 50% at 50% 30%, rgba(var(--glow), .16), transparent 70%);
+  }
+  .arch {
+    width: min(300px, 78vw);
+    padding: 3.2rem 1.2rem 2.2rem;
+    border: 1px solid var(--gold-dim);
+    border-radius: 999px 999px 0 0;
+    position: relative;
+  }
+  .arch::before { /* wewnętrzny łuk */
+    content: ""; position: absolute; inset: 7px 7px 0;
+    border: 1px solid rgba(201,161,91,.25); border-bottom: 0;
+    border-radius: 999px 999px 0 0;
+    pointer-events: none;
+  }
+  .hero-lead { font-family: var(--serif); font-style: italic; font-size: 1.15rem; color: var(--text-muted); }
+  .hero-names {
+    font-family: var(--script); font-weight: 400;
+    font-size: 3.4rem; line-height: 1.05; color: var(--paper);
+    margin: .6rem 0 .4rem;
+    text-shadow: 0 0 28px rgba(var(--glow), .35);
+  }
+  .hero-names span { display: block; font-size: .5em; color: var(--gold); margin: .1em 0; }
+  .hero-date {
+    font-family: var(--serif); font-weight: 500;
+    font-size: 1.6rem; letter-spacing: .14em; color: var(--gold);
+  }
+  .hero-place { font-size: .95rem; color: var(--text-muted); margin-top: .3rem; }
+
+  .countdown {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    width: min(330px, 88vw);
+    margin-top: 2.2rem;
+    border-top: 1px solid rgba(201,161,91,.3);
+    padding-top: 1.1rem;
+  }
+  .countdown div { display: flex; flex-direction: column; align-items: center; }
+  .countdown b {
+    font-family: var(--serif); font-weight: 500; font-size: 2rem; line-height: 1;
+    color: var(--paper); font-variant-numeric: lining-nums tabular-nums;
+  }
+  .countdown small { font-size: .8rem; color: var(--text-muted); margin-top: .35rem; }
+  .countdown-caption { font-family: var(--serif); font-style: italic; color: var(--text-muted); margin-top: 1rem; }
+
+  .section {
+    padding: 4rem 1.5rem 4.5rem;
+    background: var(--bg-raised);
+    text-align: center;
+    position: relative;
+  }
+  .section::before { /* łuk jako zwieńczenie sekcji */
+    content: ""; position: absolute; left: 50%; top: -1px; width: 56px; height: 28px; margin-left: -28px;
+    border: 1px solid var(--gold-dim); border-top: 0;
+    border-radius: 0 0 999px 999px;
+  }
+  .section h2 {
+    font-family: var(--serif); font-weight: 500;
+    font-size: 2.1rem; line-height: 1.15; color: var(--paper);
+    margin-bottom: 1.6rem;
+  }
+  .event { max-width: 32ch; margin: 0 auto; }
+  .event-time {
+    font-family: var(--serif); font-size: 2.6rem; font-weight: 400; color: var(--gold);
+    line-height: 1; font-variant-numeric: lining-nums;
+  }
+  .event-place { font-family: var(--serif); font-size: 1.35rem; color: var(--text); margin-top: .9rem; line-height: 1.3; }
+  .event-address { color: var(--text-muted); margin-top: .3rem; }
+  .route {
+    display: inline-flex; align-items: center; gap: .55rem;
+    margin-top: 1.8rem;
+    font-weight: 400; font-size: .95rem; letter-spacing: .04em;
+    color: var(--gold); text-decoration: none;
+    border: 1px solid var(--gold-dim); border-radius: 999px;
+    padding: .7rem 1.4rem;
+  }
+  .route svg { width: 16px; height: 16px; }
+  .note { margin-top: 2.4rem; font-family: var(--serif); font-style: italic; color: var(--text-muted); }
+
+  .replay {
+    display: block; margin: 0 auto; padding: 2.5rem 1rem 3rem;
+    background: none; border: 0; color: var(--text-muted); font: inherit; font-size: .85rem; text-decoration: underline; cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage::before { animation: none; }
+    .envelope.opening .seal-half, .envelope.opening .env-flap, .envelope.opening .card { transition: none; }
+    .envelope.opening .seal-half.l, .envelope.opening .seal-half.r { transform: none; }
+    .envelope.opening .env-flap { transform: none; }
+    .envelope.opening .card { transform: none; }
+    .stage { transition: opacity .5s ease; }
+    .site { transition: opacity .5s ease; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <p class="stage-hint">Przyszedł do Was list</p>
+  <div class="envelope" id="envelope">
+    <div class="env-back"></div>
+    <div class="card" aria-hidden="true">
+      <p class="c-small">Kochani Anna i Tomek,</p>
+      <p class="c-names">Natalia &amp; Piotr</p>
+      <p class="c-small">zapraszają na swój ślub</p>
+      <p class="c-date">18.08.2028</p>
+    </div>
+    <div class="env-pocket"></div>
+    <p class="addressee">Kochani Anna i Tomek</p>
+    <div class="env-flap"></div>
+    <button class="seal" id="seal" aria-label="Otwórz zaproszenie">
+      <span class="seal-half l"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#wax"/></svg></span>
+      <span class="seal-half r"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#wax"/></svg></span>
+    </button>
+  </div>
+  <button class="open-btn" id="openBtn">Otwórz zaproszenie</button>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="waxGrad" cx="38%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#C5603F"/>
+      <stop offset=".55" stop-color="#A4492F"/>
+      <stop offset="1" stop-color="#6E2B1C"/>
+    </radialGradient>
+    <g id="wax">
+      <!-- nieregularny brzeg rozlanego wosku -->
+      <path fill="url(#waxGrad)" d="M50 3c7 0 9 4 15 5s11-1 15 4 2 9 6 14 9 7 9 14-4 9-3 15 5 10 1 16-9 5-12 10-3 11-10 13-10-2-16-1-9 5-15 4-8-5-14-7-11-1-14-7 1-10-2-15-8-8-8-14 5-9 5-15-3-11 1-16 9-4 14-7 6-10 12-12 9 1 13-1z"/>
+      <circle cx="50" cy="51" r="30" fill="none" stroke="#7A3221" stroke-width="2.2"/>
+      <circle cx="50" cy="51" r="26.5" fill="none" stroke="#C5603F" stroke-width=".8" opacity=".7"/>
+      <text x="50.8" y="59" text-anchor="middle" font-family="Pinyon Script, cursive" font-size="26" fill="#4E1C12">N&amp;P</text>
+      <text x="50" y="58" text-anchor="middle" font-family="Pinyon Script, cursive" font-size="26" fill="#F2B08F">N&amp;P</text>
+    </g>
+  </defs>
+</svg>
+
+<main class="site" id="site" aria-hidden="true">
+  <section class="hero">
+    <div class="arch">
+      <p class="hero-lead">Pobieramy się</p>
+      <h1 class="hero-names">Natalia <span>&amp;</span> Piotr</h1>
+      <p class="hero-date">18.08.2028</p>
+      <p class="hero-place">Sarah, Kuklice pod Wrocławiem</p>
+    </div>
+    <div class="countdown" id="countdown" aria-live="off">
+      <div><b data-u="d">0</b><small>dni</small></div>
+      <div><b data-u="h">0</b><small>godzin</small></div>
+      <div><b data-u="m">0</b><small>minut</small></div>
+      <div><b data-u="s">0</b><small>sekund</small></div>
+    </div>
+    <p class="countdown-caption">do chwili, gdy powiemy „tak”</p>
+  </section>
+
+  <section class="section" id="ceremonia">
+    <h2>Ceremonia</h2>
+    <div class="event">
+      <p class="event-time">15:00</p>
+      <p class="event-place">Kościół pw. [nazwa kościoła]</p>
+      <p class="event-address">[ulica i numer], [miejscowość]</p>
+      <a class="route" href="https://maps.google.com/?q=Kuklice" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        Jak dojechać
+      </a>
+      <p class="note">Po ceremonii zapraszamy na przyjęcie do Sarah w Kuklicach.</p>
+    </div>
+  </section>
+
+  <button class="replay" id="replay">Pokaż kopertę jeszcze raz (tylko w makiecie)</button>
+</main>
+
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  var env = document.getElementById('envelope');
+  var site = document.getElementById('site');
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var opened = false, frozen = false;
+
+  function open() {
+    if (opened) return;
+    opened = true;
+    if (reduce) {
+      stage.classList.add('is-gone');
+      showSite(0);
+      return;
+    }
+    env.classList.add('opening');
+    stage.classList.add('is-opening');
+    // klapka przechodzi za kartę w połowie obrotu
+    setTimeout(function () { if (!frozen) env.classList.add('flap-back'); }, 850);
+    // całość: pieczęć 0–0,55 s, klapka 0,45–1,25 s, karta 1,35–2,25 s, przejście 2,5–3,4 s
+    setTimeout(function () { if (!frozen) { stage.classList.add('is-gone'); showSite(0); } }, 2500);
+  }
+  function showSite(delay) {
+    setTimeout(function () {
+      site.classList.add('is-visible');
+      site.removeAttribute('aria-hidden');
+      document.querySelector('.hero-names').setAttribute('tabindex', '-1');
+      document.querySelector('.hero-names').focus({ preventScroll: true });
+    }, delay);
+  }
+  document.getElementById('seal').addEventListener('click', open);
+  document.getElementById('openBtn').addEventListener('click', open);
+  document.getElementById('replay').addEventListener('click', function () {
+    opened = false;
+    env.classList.remove('opening', 'flap-back');
+    site.classList.remove('is-visible');
+    site.setAttribute('aria-hidden', 'true');
+    stage.classList.remove('is-gone', 'is-opening');
+    window.scrollTo(0, 0);
+  });
+
+  // podgląd: ?demo=open otwiera kopertę automatycznie (do zrzutów ekranu)
+  // ?demo=open&freeze=1200 pokazuje zatrzymaną klatkę 1200 ms od startu animacji
+  var fz = /[?&]freeze=(\d+)/.exec(location.search);
+  if (fz) {
+    var t = Number(fz[1]);
+    window.addEventListener('load', function () {
+      open();
+      frozen = true;
+      void document.body.offsetWidth; // wymusza utworzenie przejść CSS
+      if (t >= 850) env.classList.add('flap-back');
+      document.getAnimations().forEach(function (a) { a.pause(); a.currentTime = t; });
+    });
+  } else if (/[?&]demo=open/.test(location.search)) setTimeout(open, 300);
+
+  // odliczanie do 18.08.2028, 15:00 (czas polski, CEST = UTC+2)
+  var target = Date.UTC(2028, 7, 18, 13, 0, 0);
+  var cells = {};
+  document.querySelectorAll('#countdown b').forEach(function (b) { cells[b.dataset.u] = b; });
+  function tick() {
+    var diff = Math.max(0, target - Date.now());
+    var s = Math.floor(diff / 1000);
+    cells.d.textContent = Math.floor(s / 86400);
+    cells.h.textContent = Math.floor(s % 86400 / 3600);
+    cells.m.textContent = Math.floor(s % 3600 / 60);
+    cells.s.textContent = s % 60;
+  }
+  tick(); setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>

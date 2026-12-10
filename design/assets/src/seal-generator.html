@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generator pieczęci woskowej (kość słoniowa)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Great+Vibes&display=swap" rel="stylesheet">
+<style>
+  /* Generator pieczęci — wypala PNG z mapy wysokości oświetlonej w JS (bez filtrów SVG).
+     Parametry w adresie: ?l=N&r=P&amp=%26&seed=7&size=800
+     ?compare — plansza porównawcza z wzorcem (zdjęcia z Unsplash). */
+  body { margin: 0; background: #2b2420; color: #eee; font: 15px/1.5 system-ui, sans-serif; }
+  header { padding: 16px 20px; }
+  header p { margin: 4px 0; opacity: .8; }
+  .grid { display: flex; flex-wrap: wrap; gap: 16px; padding: 0 20px 30px; }
+  figure { margin: 0; }
+  figure > div { width: 320px; height: 320px; display: flex; align-items: center; justify-content: center; }
+  figure img { width: 300px; height: 300px; }
+  figcaption { font-size: 13px; opacity: .8; margin-top: 6px; }
+  figcaption a { color: #f3d9a6; }
+  .chk { background: repeating-conic-gradient(#888 0 25%, #aaa 0 50%) 0 0/20px 20px; }
+  .wine { background: #5E1520 url("https://images.unsplash.com/photo-1528459105426-b9548367069b?w=700&q=80&auto=format&fit=crop") center/cover; background-blend-mode: soft-light; }
+  .paper { background: #efe6d8; }
+  #status { color: #f3d9a6; }
+  /* plansza porównawcza */
+  .cmp { display: none; }
+  body.compare header, body.compare .grid { display: none; }
+  body.compare { background: #171012; }
+  body.compare .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; width: 1240px; box-sizing: border-box; }
+  .cmp .tile { position: relative; height: 560px; overflow: hidden; border-radius: 4px; }
+  .cmp .tile .lab { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 14px; background: linear-gradient(transparent, rgba(0,0,0,.75)); font: 15px/1.3 Georgia, serif; color: #f6ecdd; }
+  .cmp .ref { background-size: cover; }
+  .cmp .ours { display: flex; align-items: center; justify-content: center; }
+  .cmp .ours img { position: relative; }
+  .cmp .small { height: 360px; }
+  .cmp .row3 { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 style="font-size:20px;margin:0">Pieczęć woskowa — generator</h1>
+  <p>Mapa wysokości (rozlany wosk, wał wypchnięty stemplem, wklęsłe pole z reliefem) → normalne → światło z lewej-góry, okluzja, cienie własne, połysk. Wynik: przezroczyste PNG.</p>
+  <p>Parametry: <code>?l=N&amp;r=P&amp;seed=7&amp;size=800</code> · <span id="status">liczę…</span></p>
+</header>
+<div class="grid" id="grid"></div>
+
+<div class="cmp" id="cmp">
+  <div class="tile ref" style="background-image:url('https://images.unsplash.com/photo-1632164230792-f0c5ceb26c42?w=1400&q=85');background-position:48% 52%;background-size:190%"><div class="lab">Wzorzec — photo-1632164230792 (Unsplash), zbliżenie</div></div>
+  <div class="tile ours wine" id="cmpOurs"><div class="lab">Nasza pieczęć — seal.png na burgundowym lnie (jak na kopercie)</div></div>
+  <div class="row3">
+    <div class="tile small ref" style="background-image:url('https://images.unsplash.com/photo-1646568779400-bde25db8df86?w=1400&q=85');background-size:300%;background-position:60% 38%"><div class="lab">Wzorzec — photo-1646568779400</div></div>
+    <div class="tile small ref" style="background-image:url('https://images.unsplash.com/photo-1646568779497-c0e715733dff?w=1400&q=85');background-size:300%;background-position:30% 27%"><div class="lab">Wzorzec — photo-1646568779497</div></div>
+    <div class="tile small ours paper" id="cmpPaper"><div class="lab">Nasza — na kremowym papierze</div></div>
+    <div class="tile small ours wine" id="cmpHalves"><div class="lab">Nasza — połówki po pęknięciu + okruchy</div></div>
+  </div>
+</div>
+
+<script>
+(async function () {
+  'use strict';
+  var Q = new URLSearchParams(location.search);
+  var CFG = {
+    out: +(Q.get('size') || 800),        // bok wynikowego PNG
+    ss: 2,                                // nadpróbkowanie
+    seed: +(Q.get('seed') || 7),
+    left: Q.get('l') || 'N', right: Q.get('r') || 'P', amp: Q.get('amp') || '&',
+    base: [237, 226, 204],                // #EDE2CC — kość słoniowa
+    shade: [180, 156, 120],               // #B49C78 — ciepły cień
+    light: [-0.56, -0.64, 0.53],          // kierunek DO światła (x w prawo, y w dół, z do widza)
+    fill: [0.78, -0.22, 0.58]
+  };
+  var status = document.getElementById('status');
+  if (Q.has('compare')) document.body.classList.add('compare');
+
+  /* ---------- narzędzia ---------- */
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  var rnd = mulberry32(CFG.seed * 9973 + 17);
+  function makeNoise(seed) {
+    var r = mulberry32(seed), p = [], perm = new Uint16Array(512), gx = new Float32Array(256), gy = new Float32Array(256), i;
+    for (i = 0; i < 256; i++) { p[i] = i; var a = r() * Math.PI * 2; gx[i] = Math.cos(a); gy[i] = Math.sin(a); }
+    for (i = 255; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = p[i]; p[i] = p[j]; p[j] = t; }
+    for (i = 0; i < 512; i++) perm[i] = p[i & 255];
+    function g(ix, iy, dx, dy) { var h = perm[(perm[ix & 255] + iy) & 255]; return gx[h] * dx + gy[h] * dy; }
+    function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+    return function (x, y) {
+      var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = fade(xf), v = fade(yf);
+      var a = g(xi, yi, xf, yf), b = g(xi + 1, yi, xf - 1, yf), c = g(xi, yi + 1, xf, yf - 1), d = g(xi + 1, yi + 1, xf - 1, yf - 1);
+      return (a + u * (b - a) + v * (c - a + u * (d - c - b + a))) * 1.4;
+    };
+  }
+  var nA = makeNoise(CFG.seed * 31 + 1), nB = makeNoise(CFG.seed * 31 + 2), nC = makeNoise(CFG.seed * 31 + 3), nD = makeNoise(CFG.seed * 31 + 4);
+  function fbm(n, x, y, oct) { var s = 0, a = 0.5, f = 1, i; for (i = 0; i < oct; i++) { s += a * n(x * f, y * f); f *= 2.03; a *= 0.5; } return s; }
+  function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+  function smooth(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  function smin(a, b, k) { var h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
+  function wrapA(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
+  function norm3(v) { var l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }
+
+  // rozmycie pudełkowe ×3 (≈ gauss), rozdzielne
+  function boxBlur(src, w, h, r) {
+    r = Math.max(1, Math.round(r));
+    var a = new Float32Array(src), b = new Float32Array(w * h), x, y, i, acc, inv = 1 / (2 * r + 1);
+    for (var pass = 0; pass < 3; pass++) {
+      for (y = 0; y < h; y++) {
+        var row = y * w; acc = 0;
+        for (i = -r; i <= r; i++) acc += a[row + clamp(i, 0, w - 1)];
+        for (x = 0; x < w; x++) { b[row + x] = acc * inv; acc += a[row + Math.min(x + r + 1, w - 1)] - a[row + Math.max(x - r, 0)]; }
+      }
+      for (x = 0; x < w; x++) {
+        acc = 0;
+        for (i = -r; i <= r; i++) acc += b[clamp(i, 0, h - 1) * w + x];
+        for (y = 0; y < h; y++) { a[y * w + x] = acc * inv; acc += b[Math.min(y + r + 1, h - 1) * w + x] - b[Math.max(y - r, 0) * w + x]; }
+      }
+    }
+    return a;
+  }
+  // euklidesowa transformata odległości (Felzenszwalb) — odległość od wnętrza do najbliższego piksela zewnętrznego
+  function edt(mask, w, h) {
+    var INF = 1e20, f = new Float64Array(Math.max(w, h)), d = new Float64Array(Math.max(w, h)), v = new Int32Array(Math.max(w, h)), z = new Float64Array(Math.max(w, h) + 1);
+    var out = new Float64Array(w * h), x, y;
+    function pass(n) {
+      var k = 0, q, s; v[0] = 0; z[0] = -INF; z[1] = INF;
+      for (q = 1; q < n; q++) {
+        s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+        while (s <= z[k]) { k--; s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+        k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+      }
+      k = 0;
+      for (q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+    }
+    for (x = 0; x < w; x++) { for (y = 0; y < h; y++) f[y] = mask[y * w + x] > 0.5 ? INF : 0; pass(h); for (y = 0; y < h; y++) out[y * w + x] = d[y]; }
+    for (y = 0; y < h; y++) { for (x = 0; x < w; x++) f[x] = out[y * w + x]; pass(w); for (x = 0; x < w; x++) out[y * w + x] = Math.sqrt(d[x]); }
+    return out;
+  }
+  function canvasMask(N, draw) {
+    var c = document.createElement('canvas'); c.width = c.height = N;
+    var g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.fillStyle = '#fff'; g.strokeStyle = '#fff';
+    draw(g);
+    var px = g.getImageData(0, 0, N, N).data, m = new Float32Array(N * N);
+    for (var i = 0; i < N * N; i++) m[i] = px[i * 4] / 255;
+    return m;
+  }
+
+  await document.fonts.load('700 100px "Cormorant Garamond"');
+  await document.fonts.load('400 100px "Great Vibes"');
+
+  var OUT = CFG.out, SS = CFG.ss, N = OUT * SS, cx = N / 2, cy = N / 2;
+  var t0 = performance.now();
+
+  /* ---------- 1. obrys rozlanego wosku ---------- */
+  var R = 0.375 * N;
+  function bump(d, w) { return Math.exp(-(d / w) * (d / w)); }
+  var bumps = [], k;
+  var nb = 8, a0 = rnd() * 6.283;
+  for (k = 0; k < nb; k++) bumps.push({ th: a0 + k * 6.283 / nb + (rnd() - 0.5) * 0.55, a: 0.020 + 0.052 * rnd(), w: 0.18 + 0.22 * rnd() });
+  // jeden duży wylew + jeden mniejszy
+  var sp0 = a0 + 0.9 + rnd() * 0.6;
+  var spills = [{ th: sp0, a: 0.10 + 0.03 * rnd(), w: 0.27 }, { th: sp0 + 1.5 + rnd() * 0.4, a: 0.055 + 0.02 * rnd(), w: 0.17 }];
+  var harm = []; for (k = 2; k <= 9; k++) harm.push({ k: k, a: (0.006 + 0.006 * rnd()) / Math.sqrt(k), p: rnd() * 6.283 });
+  function rMain(th) { var s = 1, i; for (i = 0; i < bumps.length; i++) s += bumps[i].a * bump(wrapA(th - bumps[i].th), bumps[i].w); for (i = 0; i < harm.length; i++) s += harm[i].a * Math.sin(harm[i].k * th + harm[i].p); return R * s; }
+  function rFull(th) { var s = rMain(th) / R, i; for (i = 0; i < spills.length; i++) s += spills[i].a * bump(wrapA(th - spills[i].th), spills[i].w); return R * s; }
+
+  // pola: odległość „radialna” z lekkim zawirowaniem (organiczne zaburzenie)
+  var maskMain = new Float32Array(N * N), maskFull = new Float32Array(N * N), cov = new Float32Array(N * N);
+  var x, y, i;
+  for (y = 0; y < N; y++) for (x = 0; x < N; x++) {
+    var dx = x - cx, dy = y - cy, rho = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
+    var warp = 0.010 * N * fbm(nA, x / (0.16 * N), y / (0.16 * N), 3);
+    var rr = rho + warp;
+    i = y * N + x;
+    var fm = rMain(th) - rr, ff = rFull(th) - rr;
+    maskMain[i] = fm > 0 ? 1 : 0;
+    maskFull[i] = ff > 0 ? 1 : 0;
+    cov[i] = clamp(ff + 0.5, 0, 1);
+  }
+  var dMain = edt(maskMain, N, N), dFull = edt(maskFull, N, N);
+  var inv = new Float32Array(N * N); for (i = 0; i < N * N; i++) inv[i] = 1 - maskMain[i];
+  var dOut = edt(inv, N, N);   // jak daleko poza główną kałużą (0 wewnątrz)
+  status.textContent = 'obrys gotowy…';
+
+  /* ---------- 2. odcisk stempla ---------- */
+  var sa = a0 + 2.1, scx = cx + 0.045 * R * Math.cos(sa), scy = cy + 0.035 * R * Math.sin(sa);
+  var Rs = 0.635 * R;
+  var Tedge = 0.046 * N, We = 0.050 * N;     // rant zewnętrzny (zaokrąglony brzeg, grubość)
+  var Tspill = 0.017 * N, Ws = 0.026 * N;    // cieńszy wylew
+  var Tcrest = 0.084 * N;                    // grzbiet wału
+  var F0 = 0.036 * N;                        // poziom wklęsłego pola
+  var BW = 0.010 * N;                        // ścianka stempla
+  var tiltX = 0.0045 * N, tiltY = -0.003 * N; // stempel wciśnięty lekko krzywo
+  var rimH = [], rimW = [];
+  for (k = 1; k <= 6; k++) { rimH.push({ k: k, a: (0.10 + 0.06 * rnd()) / k, p: rnd() * 6.283 }); rimW.push({ k: k, a: (0.35 + 0.2 * rnd()) / k, p: rnd() * 6.283 }); }
+  function per(list, phi) { var s = 0; for (var j = 0; j < list.length; j++) s += list[j].a * Math.sin(list[j].k * phi + list[j].p); return s; }
+  function circ(u) { u = clamp(u, 0, 1); return Math.sqrt(1 - (1 - u) * (1 - u)); }
+
+  /* ---------- 3. relief: gałązka oliwna + N & P ---------- */
+  var rot = -0.07;
+  function toLocal(g) { g.translate(scx, scy); g.rotate(rot); g.scale(Rs, Rs); }
+  var maskL = canvasMask(N, function (g) {
+    toLocal(g);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    var base = 0.02;
+    g.font = '700 0.60px "Cormorant Garamond"';
+    g.fillText(CFG.left, -0.40, base);
+    g.fillText(CFG.right, 0.41, base);
+    g.font = '400 0.66px "Great Vibes"';
+    g.fillText(CFG.amp, 0.0, base + 0.03);
+  });
+  // gałązka: łodyżka (krzywa Béziera) pod inicjałami, liście parami, dwie oliwki
+  var P0 = [-0.70, 0.46], P1 = [-0.28, 0.74], P2 = [0.30, 0.62], P3 = [0.74, 0.24];
+  function bez(t) { var u = 1 - t; return [u * u * u * P0[0] + 3 * u * u * t * P1[0] + 3 * u * t * t * P2[0] + t * t * t * P3[0], u * u * u * P0[1] + 3 * u * u * t * P1[1] + 3 * u * t * t * P2[1] + t * t * t * P3[1]]; }
+  function bezT(t) { var u = 1 - t; return [3 * u * u * (P1[0] - P0[0]) + 6 * u * t * (P2[0] - P1[0]) + 3 * t * t * (P3[0] - P2[0]), 3 * u * u * (P1[1] - P0[1]) + 6 * u * t * (P2[1] - P1[1]) + 3 * t * t * (P3[1] - P2[1])]; }
+  var leaves = [];
+  var nodes = [0.12, 0.27, 0.42, 0.57, 0.71, 0.84];
+  nodes.forEach(function (t, j) {
+    var p = bez(t), d = bezT(t), ang = Math.atan2(d[1], d[0]);
+    var len = 0.31 - j * 0.026, spread = 0.52 - j * 0.02;
+    var jit = (rnd() - 0.5) * 0.16;
+    leaves.push({ p: p, a: ang - spread + jit, len: len * (0.92 + rnd() * 0.16), off: 0.012 });
+    if (j < nodes.length - 1) leaves.push({ p: bez(t + 0.035), a: ang + spread + jit * 0.7, len: len * (0.88 + rnd() * 0.16), off: 0.012 });
+  });
+  var tip = bez(1), tipD = bezT(1);
+  leaves.push({ p: tip, a: Math.atan2(tipD[1], tipD[0]), len: 0.15, off: 0 });
+  var olives = [{ t: 0.40, side: 1, a: 1.9 }, { t: 0.55, side: 1, a: 1.45 }];
+  function leafPath(g, L) {
+    g.save(); g.translate(L.p[0], L.p[1]); g.rotate(L.a);
+    var l = L.len, w = l * 0.42;
+    g.beginPath(); g.moveTo(L.off, 0);
+    g.bezierCurveTo(l * 0.25, w * 0.62, l * 0.70, w * 0.42, l, 0);
+    g.bezierCurveTo(l * 0.70, -w * 0.40, l * 0.25, -w * 0.58, L.off, 0);
+    g.fill(); g.restore();
+  }
+  var maskB = canvasMask(N, function (g) {
+    toLocal(g);
+    g.lineCap = 'round';
+    for (var s = 0; s < 40; s++) { var ta = s / 40, tb = (s + 1) / 40, pa = bez(ta), pb = bez(tb); g.lineWidth = 0.040 - 0.022 * ta; g.beginPath(); g.moveTo(pa[0], pa[1]); g.lineTo(pb[0], pb[1]); g.stroke(); }
+    leaves.forEach(function (L) { leafPath(g, L); });
+    olives.forEach(function (o) {
+      var p = bez(o.t), d = bezT(o.t), ang = Math.atan2(d[1], d[0]) + o.a;
+      var ex = p[0] + Math.cos(ang) * 0.085, ey = p[1] + Math.sin(ang) * 0.085;
+      g.lineWidth = 0.012; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(ex, ey); g.stroke();
+      g.save(); g.translate(ex + Math.cos(ang) * 0.045, ey + Math.sin(ang) * 0.045); g.rotate(ang); g.beginPath(); g.ellipse(0, 0, 0.06, 0.044, 0, 0, 6.283); g.fill(); g.restore();
+    });
+  });
+  // żyłki liści (rowki)
+  var maskV = canvasMask(N, function (g) {
+    toLocal(g); g.lineCap = 'round'; g.lineWidth = 0.0075;
+    leaves.forEach(function (L) { g.save(); g.translate(L.p[0], L.p[1]); g.rotate(L.a); g.beginPath(); g.moveTo(L.len * 0.12, 0); g.quadraticCurveTo(L.len * 0.5, L.len * 0.012, L.len * 0.86, 0); g.stroke(); g.restore(); });
+  });
+  var sc = N / 1280; // skala detali względem N=1280
+  var bL1 = boxBlur(maskL, N, N, 1.0 * sc), bL2 = boxBlur(maskL, N, N, 4 * sc);
+  var bB1 = boxBlur(maskB, N, N, 1.0 * sc), bB2 = boxBlur(maskB, N, N, 5 * sc);
+  var bV = boxBlur(maskV, N, N, 1.0 * sc);
+  status.textContent = 'relief gotowy…';
+
+  /* ---------- 4. mapa wysokości ---------- */
+  var H = new Float32Array(N * N), fieldW = new Float32Array(N * N);
+  var hL = 0.021 * N, hB = 0.017 * N;
+  // kilka drobnych pęcherzyków (głównie w polu odcisku)
+  var pits = []; for (k = 0; k < 4; k++) { var pr = (0.55 + 0.4 * rnd()) * Rs, pa = rnd() * 6.283; pits.push({ x: scx + pr * Math.cos(pa), y: scy + pr * Math.sin(pa), r: (0.0018 + 0.0022 * rnd()) * N, d: (0.0015 + 0.002 * rnd()) * N }); }
+  for (y = 0; y < N; y++) for (x = 0; x < N; x++) {
+    i = y * N + x;
+    if (dFull[i] <= 0 && cov[i] <= 0) { H[i] = 0; continue; }
+    // brzeg: główna kałuża + niższy wylew
+    var dm = dMain[i], df = dFull[i];
+    // wosk wypływa z głównej kałuży: grubość i szerokość rantu maleją płynnie wzdłuż wylewu
+    // (rant liczony od obrysu całości, więc między kałużą a wylewem nie ma uskoku ani drugiego „dysku”)
+    var ws = smooth(0, 0.05 * N, dOut[i]), Te = Tedge + (Tspill - Tedge) * ws, Wd = We + (Ws - We) * ws, sl = 0.30 + (0.16 - 0.30) * ws;
+    var edge = df < Wd ? Te * Math.pow(circ(df / Wd), 0.8) : Te + sl * (df - Wd);
+    // stempel
+    var sx = x - scx, sy = y - scy, s = Math.hypot(sx, sy), phi = Math.atan2(sy, sx);
+    var crest = Tcrest * (1 + per(rimH, phi)) + 0.006 * N * nB(Math.cos(phi) * 3 + 7, Math.sin(phi) * 3);
+    var rw = R * 0.06 * (1 + per(rimW, phi));
+    var t = s - Rs + 0.004 * N * nC(Math.cos(phi) * 4, Math.sin(phi) * 4);
+    var field = F0 + tiltX * (sx / Rs) + tiltY * (sy / Rs);
+    var S;
+    if (t < -BW) S = field;
+    else if (t < 0) { var u = (t + BW) / BW; S = field + (crest - field) * (1 - Math.pow(1 - u, 2.2)); }
+    else {
+      // zbocze od grzbietu wału do brzegu: wypukłe, opada do ~połowy wysokości grzbietu
+      var uu = clamp(t / (t + Math.max(df, 0) + 1), 0, 1);
+      var lump = 0.004 * N * fbm(nD, x / (0.14 * N), y / (0.14 * N), 3);
+      var lip = Math.exp(-Math.pow(t / rw, 2) * 1.2);          // zawinięty grzbiet tuż przy stemplu
+      var vm = 0.5 + 0.5 * Math.sin(phi * 3 + 1.3 + 0.8 * Math.sin(phi * 5)), vall = 0.0045 * N * Math.exp(-Math.pow((t - 1.8 * rw) / (0.9 * rw), 2)) * vm * vm;
+      S = crest * (0.50 + 0.50 * lip) * (1 - 0.30 * Math.pow(uu, 1.5)) + lump * smooth(0, rw, t) - vall;
+    }
+    var h = smin(edge, S, 0.026 * N);
+    // relief w polu
+    var fw = smooth(-BW * 0.2, -BW * 1.4, t); fieldW[i] = fw;
+    if (fw > 0) {
+      var rL = hL * (0.80 * smooth(0.15, 0.85, bL1[i]) + 0.28 * bL2[i]);
+      var rB = hB * (0.55 * smooth(0.12, 0.88, bB1[i]) + 0.55 * Math.pow(bB2[i], 0.8)) - 0.005 * N * bV[i] * bB1[i];
+      var fill = 0.88 + 0.12 * fbm(nB, x / (0.07 * N), y / (0.07 * N), 2);
+      h += fw * Math.max(rL, rB, 0) * fill;
+    }
+    // falistość i drobna faktura wosku (łamie odblaski)
+    h += 0.0012 * N * fbm(nC, x / (0.07 * N), y / (0.07 * N), 2) + 0.00028 * N * fbm(nD, x / (0.022 * N), y / (0.022 * N), 2) + 0.00012 * N * nA(x / (0.008 * N), y / (0.008 * N));
+    for (k = 0; k < pits.length; k++) { var px = x - pits[k].x, py = y - pits[k].y, q = (px * px + py * py) / (pits[k].r * pits[k].r); if (q < 4) h -= pits[k].d * Math.exp(-q * 1.6); }
+    H[i] = Math.max(h, 0);
+  }
+  H = boxBlur(H, N, N, 0.7 * sc > 1 ? 0.7 * sc : 1).map(function (v, j) { return v * 0.5 + H[j] * 0.5; });
+  status.textContent = 'oświetlam…';
+
+  /* ---------- 5. oświetlenie ---------- */
+  var L1 = norm3(CFG.light), L2 = norm3(CFG.fill);
+  var Hh1 = norm3([L1[0] + 0, L1[1] + 0, L1[2] + 1]), Hh2 = norm3([L2[0], L2[1], L2[2] + 1]);
+  // okluzja z kilku skal
+  var ao1 = boxBlur(H, N, N, 0.006 * N), ao2 = boxBlur(H, N, N, 0.02 * N), ao3 = boxBlur(H, N, N, 0.05 * N);
+  // cienie własne (ray-march w stronę światła), w połowie rozdzielczości
+  var M = N >> 1, Hs = new Float32Array(M * M), shadow = new Float32Array(M * M);
+  for (y = 0; y < M; y++) for (x = 0; x < M; x++) Hs[y * M + x] = 0.25 * (H[(2 * y) * N + 2 * x] + H[(2 * y) * N + 2 * x + 1] + H[(2 * y + 1) * N + 2 * x] + H[(2 * y + 1) * N + 2 * x + 1]) / 2;
+  var lxy = Math.hypot(L1[0], L1[1]), stx = L1[0] / lxy, sty = L1[1] / lxy, rise = L1[2] / lxy;
+  for (y = 0; y < M; y++) for (x = 0; x < M; x++) {
+    var h0 = Hs[y * M + x]; if (h0 <= 0) { shadow[y * M + x] = 1; continue; }
+    var res = 1;
+    for (var st = 1.5; st < M * 0.16; st += 1.25) {
+      var qx = Math.round(x + stx * st), qy = Math.round(y + sty * st);
+      if (qx < 0 || qy < 0 || qx >= M || qy >= M) break;
+      var dh = Hs[qy * M + qx] - (h0 + st * rise);
+      if (dh > 0) { res = Math.min(res, clamp(1 - dh / 3.2, 0, 1)); if (res <= 0) break; }
+      else res = Math.min(res, clamp(-dh / (0.09 * st + 0.4), 0, 1) * 0.6 + 0.4 + (res - 1) * 0);
+    }
+    shadow[y * M + x] = res;
+  }
+  shadow = boxBlur(shadow, M, M, 1);
+  function shAt(x, y) { var X = Math.min(M - 1, x >> 1), Y = Math.min(M - 1, y >> 1); return shadow[Y * M + X]; }
+
+  var col = new Float32Array(N * N * 3);
+  var gam = [0, 1, 2].map(function (c) { return Math.log(CFG.shade[c] / CFG.base[c]) / Math.log(0.6); });
+  for (y = 1; y < N - 1; y++) for (x = 1; x < N - 1; x++) {
+    i = y * N + x; if (cov[i] <= 0) continue;
+    var gxH = (H[i + 1] - H[i - 1]) * 0.5, gyH = (H[i + N] - H[i - N]) * 0.5;
+    var nx = -gxH, ny = -gyH, nz = 1, nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+    var ndl1 = nx * L1[0] + ny * L1[1] + nz * L1[2], ndl2 = nx * L2[0] + ny * L2[1] + nz * L2[2];
+    var wrap = 0.12;
+    var dif1 = Math.max(0, (ndl1 + wrap) / (1 + wrap)), dif2 = Math.max(0, (ndl2 + wrap) / (1 + wrap));
+    var sh = shAt(x, y);
+    var occ = (1 - clamp((ao1[i] - H[i]) / (0.010 * N), 0, 1) * 0.45) * (1 - clamp((ao2[i] - H[i]) / (0.022 * N), 0, 1) * 0.32) * (1 - clamp((ao3[i] - H[i]) / (0.04 * N), 0, 1) * 0.25);
+    var amb = 0.28 + 0.12 * nz;
+    var Lv = amb * occ + 0.80 * dif1 * (0.25 + 0.75 * sh) * (0.75 + 0.25 * occ) + 0.06 * dif2 * occ;
+    // przejrzystość cienkiego wosku (podpowierzchniowe)
+    var thin = clamp(1 - H[i] / (0.03 * N), 0, 1);
+    var r = CFG.base[0] * Math.pow(Lv, gam[0]), gC = CFG.base[1] * Math.pow(Lv, gam[1]), b = CFG.base[2] * Math.pow(Lv, gam[2]);
+    r += thin * 26; gC += thin * 18; b += thin * 5;
+    // faktura perłowa (smugi)
+    var sw = fbm(nD, x / (0.05 * N) + 1.3 * fbm(nA, x / (0.08 * N), y / (0.08 * N), 2), y / (0.05 * N), 2);
+    r *= 1 + 0.022 * sw; gC *= 1 + 0.016 * sw; b *= 1 - 0.01 * sw;
+    // połysk: odbicie „okna” (ostre krawędzie) + punktowe lśnienie + szeroki perłowy połysk
+    var ndh1 = Math.max(0, nx * Hh1[0] + ny * Hh1[1] + nz * Hh1[2]), ndh2 = Math.max(0, nx * Hh2[0] + ny * Hh2[1] + nz * Hh2[2]);
+    var fres = 0.45 + 0.55 * Math.pow(1 - nz, 2);
+    var win = smooth(0.90, 0.95, ndh1) * 0.30 + smooth(0.962, 0.988, ndh1) * 0.22;   // satyna: miękkie krawędzie odbicia
+    var spec = (win + 0.45 * Math.pow(ndh1, 120) + 0.30 * Math.pow(ndh1, 16)) * sh * (0.55 + 0.8 * fres) + (smooth(0.96, 0.985, ndh2) * 0.10 + 0.12 * Math.pow(ndh2, 60)) * occ * fres;
+    var sheen = 0.07 * Math.pow(ndh1, 5) * sh;
+    r += 255 * spec + 255 * sheen * 1.0; gC += 255 * spec + 255 * sheen * 0.95; b += 255 * spec * 0.97 + 255 * sheen * 0.88;
+    col[i * 3] = r; col[i * 3 + 1] = gC; col[i * 3 + 2] = b;
+  }
+
+  /* ---------- 6. zmniejszenie, cień, pęknięcie ---------- */
+  function down(srcCol, srcCov) {
+    var o = new Float32Array(OUT * OUT * 4);
+    for (var Y = 0; Y < OUT; Y++) for (var X = 0; X < OUT; X++) {
+      var R_ = 0, G_ = 0, B_ = 0, A_ = 0;
+      for (var yy = 0; yy < SS; yy++) for (var xx = 0; xx < SS; xx++) {
+        var j = (Y * SS + yy) * N + (X * SS + xx), a = srcCov[j];
+        R_ += srcCol[j * 3] * a; G_ += srcCol[j * 3 + 1] * a; B_ += srcCol[j * 3 + 2] * a; A_ += a;
+      }
+      var q = (Y * OUT + X) * 4, n = SS * SS;
+      o[q + 3] = A_ / n;
+      if (A_ > 0) { o[q] = R_ / A_; o[q + 1] = G_ / A_; o[q + 2] = B_ / A_; }
+    }
+    return o;
+  }
+  var wax = down(col, cov);
+  // cień: ciasny kontaktowy + miękki rzucony (światło z lewej-góry → cień w prawo-dół)
+  var alpha = new Float32Array(OUT * OUT); for (i = 0; i < OUT * OUT; i++) alpha[i] = wax[i * 4 + 3];
+  function shifted(a, dx, dy) { var o = new Float32Array(OUT * OUT); for (var Y = 0; Y < OUT; Y++) for (var X = 0; X < OUT; X++) { var sx2 = X - dx, sy2 = Y - dy; if (sx2 >= 0 && sy2 >= 0 && sx2 < OUT && sy2 < OUT) o[Y * OUT + X] = a[sy2 * OUT + sx2]; } return o; }
+  var sCont = boxBlur(shifted(alpha, Math.round(OUT * 0.003), Math.round(OUT * 0.006)), OUT, OUT, OUT * 0.004);
+  var sSoft = boxBlur(shifted(alpha, Math.round(OUT * 0.016), Math.round(OUT * 0.028)), OUT, OUT, OUT * 0.022);
+  var shadowA = new Float32Array(OUT * OUT);
+  for (i = 0; i < OUT * OUT; i++) shadowA[i] = clamp(sCont[i] * 0.62 + sSoft[i] * 0.42 - sCont[i] * sSoft[i] * 0.3, 0, 0.82);
+
+  // linia pęknięcia: poszarpana, z góry na dół, przez środek odcisku
+  // główne załamania (kilka dużych) + drobne poszarpanie (podział odcinków z losowym przesunięciem)
+  var cxo = scx / SS, main = [], yk2;
+  var nMain = 7;
+  for (k = 0; k <= nMain; k++) {
+    yk2 = OUT * (0.06 + 0.88 * k / nMain) + (k > 0 && k < nMain ? (rnd() - 0.5) * OUT * 0.05 : 0);
+    var lean2 = (yk2 - OUT / 2) * 0.12;
+    main.push([cxo + lean2 + (k > 0 && k < nMain ? (rnd() - 0.5) * OUT * 0.07 : 0), yk2]);
+  }
+  var crack = [main[0]];
+  for (k = 0; k < main.length - 1; k++) {
+    var A2 = main[k], B2 = main[k + 1], sub = 4;
+    for (var m2 = 1; m2 <= sub; m2++) {
+      var tt = m2 / sub, px3 = A2[0] + (B2[0] - A2[0]) * tt, py3 = A2[1] + (B2[1] - A2[1]) * tt;
+      if (m2 < sub) { px3 += (rnd() - 0.5) * OUT * 0.016; py3 += (rnd() - 0.5) * OUT * 0.006; }
+      crack.push([px3, py3]);
+    }
+  }
+  crack[0] = [crack[0][0], -2]; crack[crack.length - 1] = [crack[crack.length - 1][0], OUT + 2];
+  function crackX(Y) { for (var j = 0; j < crack.length - 1; j++) { var A = crack[j], B = crack[j + 1]; if (Y >= A[1] && Y <= B[1]) return A[0] + (B[0] - A[0]) * (Y - A[1]) / (B[1] - A[1]); } return crack[crack.length - 1][0]; }
+
+  function toCanvas(data, w, h) {
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var g = c.getContext('2d'), img = g.createImageData(w, h);
+    for (var j = 0; j < w * h; j++) { img.data[j * 4] = clamp(Math.round(data[j * 4]), 0, 255); img.data[j * 4 + 1] = clamp(Math.round(data[j * 4 + 1]), 0, 255); img.data[j * 4 + 2] = clamp(Math.round(data[j * 4 + 2]), 0, 255); img.data[j * 4 + 3] = clamp(Math.round(data[j * 4 + 3] * 255), 0, 255); }
+    g.putImageData(img, 0, 0); return c;
+  }
+  var SH = [24, 2, 7]; // kolor cienia (ciemne wino)
+  var full = new Float32Array(OUT * OUT * 4), shad = new Float32Array(OUT * OUT * 4), left = new Float32Array(OUT * OUT * 4), right = new Float32Array(OUT * OUT * 4);
+  for (y = 0; y < OUT; y++) {
+    var xc = crackX(y + 0.5);
+    for (x = 0; x < OUT; x++) {
+      var q2 = (y * OUT + x) * 4, aW = wax[q2 + 3], aS = shadowA[y * OUT + x];
+      shad[q2] = SH[0]; shad[q2 + 1] = SH[1]; shad[q2 + 2] = SH[2]; shad[q2 + 3] = aS;
+      var aO = aW + aS * (1 - aW);
+      full[q2 + 3] = aO;
+      if (aO > 0) for (var c = 0; c < 3; c++) full[q2 + c] = (wax[q2 + c] * aW + SH[c] * aS * (1 - aW)) / aO;
+      // połówki
+      var dxc = x + 0.5 - xc, cl = clamp(-dxc + 0.5, 0, 1), cr = 1 - cl;
+      var edgeL = clamp(-dxc / (OUT * 0.006), 0, 1), edgeR = clamp(dxc / (OUT * 0.005), 0, 1);
+      for (c = 0; c < 3; c++) {
+        left[q2 + c] = wax[q2 + c] * (0.70 + 0.30 * edgeL);
+        right[q2 + c] = Math.min(255, wax[q2 + c] * (1.0 + 0.10 * (1 - edgeR)) + 14 * (1 - edgeR));
+      }
+      left[q2 + 3] = aW * cl; right[q2 + 3] = aW * cr;
+    }
+  }
+
+  /* ---------- 7. okruchy ---------- */
+  function crumb(seed, size) {
+    var r2 = mulberry32(seed), n = size * 2, m = canvasMask(n, function (g) {
+      g.beginPath(); var v = 5 + Math.floor(r2() * 3);
+      for (var j = 0; j < v; j++) { var a = j / v * 6.283 + (r2() - 0.5) * 0.7, rr2 = n * (0.22 + 0.2 * r2()); var X = n / 2 + Math.cos(a) * rr2, Y = n / 2 + Math.sin(a) * rr2 * 0.8; j ? g.lineTo(X, Y) : g.moveTo(X, Y); }
+      g.closePath(); g.fill();
+    });
+    var b1 = boxBlur(m, n, n, 2), hh = new Float32Array(n * n), nz2 = makeNoise(seed);
+    for (var j = 0; j < n * n; j++) hh[j] = n * 0.09 * smooth(0.05, 0.95, b1[j]) + n * 0.012 * nz2((j % n) / 9, Math.floor(j / n) / 9);
+    var o = new Float32Array(size * size * 4);
+    for (var Y = 0; Y < size; Y++) for (var X = 0; X < size; X++) {
+      var R_ = 0, G_ = 0, B_ = 0, A_ = 0;
+      for (var yy = 0; yy < 2; yy++) for (var xx = 0; xx < 2; xx++) {
+        var px2 = X * 2 + xx, py2 = Y * 2 + yy; if (px2 < 1 || py2 < 1 || px2 >= n - 1 || py2 >= n - 1) continue;
+        var j2 = py2 * n + px2, a = m[j2]; if (!a) continue;
+        var gx2 = (hh[j2 + 1] - hh[j2 - 1]) * 0.5, gy2 = (hh[j2 + n] - hh[j2 - n]) * 0.5, l = Math.hypot(gx2, gy2, 1);
+        var nxx = -gx2 / l, nyy = -gy2 / l, nzz = 1 / l;
+        var d1 = Math.max(0, (nxx * L1[0] + nyy * L1[1] + nzz * L1[2] + 0.3) / 1.3), hd = Math.max(0, nxx * Hh1[0] + nyy * Hh1[1] + nzz * Hh1[2]);
+        var Lc = (0.42 + 0.22 * nzz + 0.78 * d1) * 0.86, sp = 255 * 0.8 * Math.pow(hd, 60);
+        R_ += (CFG.base[0] * Math.pow(Lc, gam[0]) + sp) * a; G_ += (CFG.base[1] * Math.pow(Lc, gam[1]) + sp) * a; B_ += (CFG.base[2] * Math.pow(Lc, gam[2]) + sp) * a; A_ += a;
+      }
+      var q3 = (Y * size + X) * 4; o[q3 + 3] = A_ / 4; if (A_) { o[q3] = R_ / A_; o[q3 + 1] = G_ / A_; o[q3 + 2] = B_ / A_; }
+    }
+    return toCanvas(o, size, size);
+  }
+
+  var outs = {
+    'seal.png': toCanvas(full, OUT, OUT),
+    'seal-shadow.png': toCanvas(shad, OUT, OUT),
+    'seal-left.png': toCanvas(left, OUT, OUT),
+    'seal-right.png': toCanvas(right, OUT, OUT),
+    'seal-crumb-1.png': crumb(CFG.seed * 7 + 1, 64),
+    'seal-crumb-2.png': crumb(CFG.seed * 7 + 2, 52),
+    'seal-crumb-3.png': crumb(CFG.seed * 7 + 3, 44),
+    'seal-crumb-4.png': crumb(CFG.seed * 7 + 4, 36)
+  };
+  var files = {};
+  Object.keys(outs).forEach(function (name) { files[name] = outs[name].toDataURL('image/png'); });
+  ['seal.png', 'seal-shadow.png', 'seal-left.png', 'seal-right.png'].forEach(function (name) { files[name.replace('.png', '.webp')] = outs[name].toDataURL('image/webp', 0.9); });
+  // środek odcisku w układzie PNG (do wyśrodkowania na czubku klapki)
+  // zasięg wosku w PNG (alfa > 40) — makieta układa pod pieczęcią napisy według dolnej krawędzi wosku
+  var wd = outs['seal.png'].getContext('2d').getImageData(0, 0, OUT, OUT).data, wx0 = OUT, wy0 = OUT, wx1 = 0, wy1 = 0;
+  for (var q = 0; q < OUT * OUT; q++) if (wd[q * 4 + 3] > 40) { var qx = q % OUT, qy = (q / OUT) | 0; if (qx < wx0) wx0 = qx; if (qx > wx1) wx1 = qx; if (qy < wy0) wy0 = qy; if (qy > wy1) wy1 = qy; }
+  var meta = { size: OUT, stampCenter: [+(scx / SS / OUT).toFixed(4), +(scy / SS / OUT).toFixed(4)],
+    wax: [+(wx0 / OUT).toFixed(3), +(wy0 / OUT).toFixed(3), +((wx1 + 1) / OUT).toFixed(3), +((wy1 + 1) / OUT).toFixed(3)], crack: crack.map(function (p) { return [+(p[0] / OUT).toFixed(4), +(p[1] / OUT).toFixed(4)]; }), seed: CFG.seed };
+  files['seal-meta.json'] = 'data:application/json;base64,' + btoa(JSON.stringify(meta, null, 1));
+
+  /* ---------- podgląd ---------- */
+  var grid = document.getElementById('grid');
+  function show(name, bg) {
+    var f = document.createElement('figure'), d = document.createElement('div'); d.className = bg;
+    var im = new Image(); im.src = files[name]; d.appendChild(im); f.appendChild(d);
+    var cap = document.createElement('figcaption'), a = document.createElement('a'); a.href = files[name]; a.download = name; a.textContent = 'Pobierz ' + name; cap.appendChild(a); f.appendChild(cap); grid.appendChild(f);
+  }
+  show('seal.png', 'wine'); show('seal.png', 'paper'); show('seal.png', 'chk'); show('seal-shadow.png', 'chk'); show('seal-left.png', 'chk'); show('seal-right.png', 'chk');
+  ['seal-crumb-1.png', 'seal-crumb-2.png', 'seal-crumb-3.png', 'seal-crumb-4.png'].forEach(function (n) { show(n, 'wine'); });
+
+  // plansza porównawcza
+  function place(host, name, size, dx, dy, rotDeg) { var im = new Image(); im.src = files[name]; im.style.cssText = 'position:absolute;width:' + size + 'px;height:' + size + 'px;left:calc(50% - ' + size / 2 + 'px + ' + (dx || 0) + 'px);top:calc(50% - ' + size / 2 + 'px + ' + (dy || 0) + 'px);transform:rotate(' + (rotDeg || 0) + 'deg)'; host.appendChild(im); }
+  place(document.getElementById('cmpOurs'), 'seal.png', 540);
+  place(document.getElementById('cmpPaper'), 'seal.png', 330);
+  var hv = document.getElementById('cmpHalves');
+  place(hv, 'seal-left.png', 300, -26, 6, -9); place(hv, 'seal-right.png', 300, 24, 16, 11);
+  place(hv, 'seal-crumb-1.png', 28, -10, 120, 20); place(hv, 'seal-crumb-2.png', 22, 30, 140, -30); place(hv, 'seal-crumb-3.png', 18, 70, -110, 0);
+
+  status.textContent = 'gotowe (' + Math.round(performance.now() - t0) + ' ms)';
+  window.__seal = { files: files, meta: meta };
+  document.title = 'GOTOWE';
+})().catch(function (e) { document.getElementById('status').textContent = 'błąd: ' + e; window.__sealError = String(e && e.stack || e); });
+</script>
+</body>
+</html>

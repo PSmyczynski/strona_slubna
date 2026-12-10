@@ -1,0 +1,23 @@
+/* Tokeny wyglądu — „Zaczarowany ogród”: przeważa zieleń ogrodu (koperta z koronką wg blahaus) i kość słoniowa,
+   akcenty w kolorach kwiatów (róż; lawenda, brzoskwinia i jasny żółty — w kwiatowych ozdobnikach z base.css). */
+:root {
+  --color-green: #4f6e55;
+  --color-green-deep: #35513f;
+  /* papier z fakturą lnu (soft-light): jaśniejszy na kopertę, ciemniejszy na karty z tekstem */
+  --color-green-paper: #56755c;
+  --color-green-paper-deep: #3d5a46;
+  --color-sage: #8fae94;
+  --color-sage-soft: #c8dccb;
+  --color-ivory: #f5f0e6;
+  --color-ivory-shade: #e4dccb;
+  --color-cream: #faf7f1;
+  --color-ink: #33433a;
+  --color-night: #1e2e24;
+
+  /* kwiaty */
+  --color-rose: #c48a92;
+
+  --font-caps: "Italiana", "Cormorant Garamond", Georgia, serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-script: "Great Vibes", cursive;
+}

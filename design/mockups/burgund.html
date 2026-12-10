@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="pl" class="locked">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5E1520">
+<title>Natalia &amp; Piotr — 18.08.2028 — makieta burgundowa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://images.unsplash.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Great+Vibes&family=Italiana&display=swap" rel="stylesheet">
+<style>
+  /* Makieta „Burgund” v2 — realistyczna pieczęć (PNG z design/assets), filmowe otwarcie, układ na komputer i telefon.
+     Czcionki: Italiana (wersaliki, imiona), Cormorant Garamond (tekst, liczby, drobne wersaliki), Great Vibes (odręczna).
+     Zdjęcia: Unsplash (hotlink, tylko w makiecie). */
+  :root {
+    --wine: #5E1520;        /* burgund przewodni (ciemna cegła sali, wino) */
+    --wine-deep: #3D0A12;   /* cień, wnętrze koperty */
+    --wine-soft: #7A2430;   /* jaśniejszy burgund: koronka, obrysy */
+    --ivory: #F3EBDD;       /* kość słoniowa: karty, tekst na burgundzie */
+    --ivory-shade: #E2D3BB; /* cień papieru */
+    --ink: #4A0E17;         /* atrament na kości słoniowej */
+    --gold: #C2A06A;        /* stare złoto — tylko „&” i cienkie linie */
+
+    --caps: "Italiana", "Cormorant Garamond", Georgia, serif;
+    --serif: "Cormorant Garamond", Georgia, serif;
+    --script: "Great Vibes", cursive;
+
+    --linen: url("https://images.unsplash.com/photo-1528459105426-b9548367069b?w=1200&q=80&auto=format&fit=crop");
+    --paper: url("https://images.unsplash.com/photo-1659166925474-1706ba9546e4?w=1200&q=80&auto=format&fit=crop");
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; background: #1A0307; }
+  html.locked { overflow: hidden; }
+  html.lit { background-color: #EEE5D6; transition: background-color .8s ease; }   /* pas paska przewijania pod koniec otwierania */
+  body {
+    font-family: var(--serif);
+    font-size: 18px;
+    line-height: 1.55;
+    color: var(--ink);
+    background: var(--ivory);
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: lining-nums;
+    min-height: 100vh;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+  img { display: block; }
+
+  .site { position: relative; opacity: 0; }
+  body.site-on .site { opacity: 1; }
+  /* pierwszy ekran na własnej warstwie — tak jak karta w animacji (to samo wygładzanie tekstu) → podmiana bez śladu */
+  .site .hero { will-change: transform; }
+
+  /* ===================== KOPERTA ===================== */
+  .stage { position: fixed; inset: 0; z-index: 10; overflow: hidden; background: #1A0307; }
+  .stage.is-gone { display: none; }
+  /* tło: świece na cegle, rozmyte już na serwerze zdjęć (parametr blur) — żadnych filtrów w przeglądarce */
+  .stage-bg { position: absolute; inset: 0; z-index: 0;
+    background: url("https://images.unsplash.com/photo-1636599760635-1d5c023fbac1?w=1400&q=60&blur=180&auto=format&fit=crop") center/cover; }
+  .stage-bg::after { content: ""; position: absolute; inset: 0;
+    background: radial-gradient(110% 80% at 50% 46%, rgba(46, 5, 12, .30), rgba(18, 1, 5, .86) 78%); }
+  /* telefon: koperta leży na tle jak na desktopie — mniejsze rozmycie (wąski kadr), łagodniejsza winieta */
+  @media (max-width: 599px) {
+    .stage-bg { background-image: url("https://images.unsplash.com/photo-1636599760635-1d5c023fbac1?w=900&q=60&blur=60&auto=format&fit=crop"); background-size: auto 165%; background-position: 50% 100%; }
+    .stage-bg::after { background: radial-gradient(140% 80% at 50% 40%, rgba(46, 5, 12, .18), rgba(18, 1, 5, .74) 95%); }
+  }
+  .stage-light { position: absolute; inset: 0; z-index: 0; opacity: 0;
+    background: radial-gradient(80% 62% at 45% 55%, #F5EEE2, #EDE3D3); }
+
+  /* warstwy koperty: każda osobno w kontekście .stage (z-index klapki zmienia się w trakcie) */
+  .e { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .e-shadow { z-index: 1; border-radius: 3px; box-shadow: 0 2px 3px rgba(10, 0, 3, .45), 0 18px 30px rgba(10, 0, 3, .5), 0 50px 90px rgba(10, 0, 3, .45); }
+  .e-back { z-index: 1; }
+  .card { z-index: 3; }
+  .e-front, .e-bottom { z-index: 4; }
+  .e-flapshadow, .e-text { z-index: 5; }
+  .flap-wrap { z-index: 6; }
+  .seal, .open-hint { z-index: 7; }
+
+  .tex { position: absolute; inset: 0;
+    background-color: var(--wine); background-image: var(--linen); background-size: cover; background-position: center;
+    background-blend-mode: soft-light; }
+  .e-back .tex { background-color: var(--wine-deep); }
+  .e-back .tex::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.5), rgba(0,0,0,.12) 55%); }
+  .e-front .tex::after { content: ""; position: absolute; inset: 0;
+    background: radial-gradient(90% 60% at 50% 60%, rgba(255,210,200,.05), rgba(0,0,0,.26)); }
+  .e-bottom .tex::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,222,212,.08), rgba(0,0,0,.16)); }
+  .seams { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+
+  /* klapka 3D: perspektywa z oka widza (środek ekranu), obrót wokół górnej krawędzi */
+  .flap { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 50% 0; transform-style: preserve-3d; }
+  .flap-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .e-flapshadow { overflow: hidden; }
+  .flap-front .tex::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(255,225,215,.10), rgba(0,0,0,0) 45%, rgba(0,0,0,.20)); }
+  .flap-back { transform: rotateY(180deg); }
+  /* światło na klapce: przód ciemnieje, gdy odchyla się od światła; podszewka jaśnieje, gdy kładzie się płasko */
+  .flap .shade { position: absolute; inset: 0; background: #12000A; opacity: 0; pointer-events: none; }
+  #flapBackShade { background: #2B1209; }
+  /* podszewka: kremowy len + drobny wzór gałązek */
+  .lining { position: absolute; inset: 0;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%237A2430' stroke-opacity='.20' stroke-width='.9' stroke-linecap='round'%3E%3Cpath d='M12 40c5-5 11-7 18-7'/%3E%3Cpath d='M17 36.5c-.8-3 .4-5.2 2.6-6.4M21.6 34.6c-.3-3 1.3-4.9 3.6-5.6M26 33.4c.6-2.6 2.4-3.8 4.6-4.1M18 37.3c2.7 1.3 5 1.1 6.6-.3M22.6 35.4c2.6 1 4.6.8 6.1-.4'/%3E%3C/g%3E%3Ccircle cx='46' cy='16' r='1.3' fill='%237A2430' fill-opacity='.16'/%3E%3C/svg%3E") 0 0/64px 64px,
+      repeating-linear-gradient(0deg, rgba(110, 80, 50, .06) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgba(110, 80, 50, .05) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, #E9DCC6, #F2E8D8 70%);
+  }
+  .lining::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(60, 20, 10, .18), rgba(0,0,0,0) 40%); }
+  .lace-strip { position: absolute; left: 0; top: 0; height: 48px; transform-origin: 0 8px;
+    background: url("../assets/flap-lace.webp") 0 0 / 760px 48px no-repeat; pointer-events: none; }
+  .lace-strip.sh { background-image: url("../assets/flap-lace-shadow.webp"); }
+  .flap-back .lace-strip { opacity: .92; }
+  .flap-cast { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 50% 0; opacity: 0; background: 0 0 / 100% 100% no-repeat; }
+
+  /* napisy na kopercie: tłoczone w kości słoniowej */
+  .env-text { position: absolute; left: 0; right: 0; text-align: center; color: var(--ivory); pointer-events: none;
+    text-shadow: 0 1px 0 rgba(20, 0, 5, .55), 0 -1px 0 rgba(255, 230, 220, .08); }
+  /* Koperta pionowa (telefon, tablet): cała kompozycja w jednej jednostce — szerokości koperty --ew (ustawia JS).
+     Na każdym telefonie wygląda tak samo, tylko w innej skali; dolne granice tylko dla czytelności drobnych wersalików. */
+  .to .s { font-family: var(--script); font-size: calc(var(--ew, 343px) * .085); line-height: 1; color: var(--ivory); opacity: .92; }
+  .to .n { margin-top: calc(var(--ew, 343px) * .022); font-size: max(9px, calc(var(--ew, 343px) * .034)); font-weight: 500; letter-spacing: .36em; text-indent: .36em; }
+  .from { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .from .k { font-size: max(9px, calc(var(--ew, 343px) * .032)); font-weight: 600; letter-spacing: .46em; text-indent: .46em; opacity: .85; }
+  /* imiona jedno pod drugim, „&” we własnym wierszu między nimi (nic na siebie nie nachodzi) */
+  .from .names { display: flex; flex-direction: column; align-items: center; margin-top: calc(var(--ew, 343px) * .035); font-size: calc(var(--ew, 343px) * .10); }
+  .from .nm { display: block; font-family: var(--caps); font-size: 1em; line-height: 1.05; letter-spacing: .26em; text-indent: .26em; }
+  .from .nm:first-child { order: 1; } .from .nm:nth-child(3) { order: 3; }
+  .from .amp { order: 2; display: block; font-family: var(--script); font-size: 1.3em; line-height: .78; margin: .3em 0 .12em; color: var(--gold); opacity: .92;
+    transform: rotate(-6deg); text-shadow: 0 1px 0 rgba(20,0,5,.5); }
+  .from .gap { display: none; }
+  .from .d { margin-top: calc(var(--ew, 343px) * .042); font-size: max(9.5px, calc(var(--ew, 343px) * .038)); letter-spacing: .38em; text-indent: .38em; opacity: .8; }
+  /* koperta pozioma (komputer): stałe rozmiary, imiona w jednym wierszu */
+  .wide .to .s { font-size: 34px; }
+  .wide .to .n { margin-top: 10px; font-size: 13px; letter-spacing: .46em; text-indent: .46em; }
+  .wide .from .k { font-size: 12px; letter-spacing: .5em; text-indent: .5em; }
+  .wide .from .names { flex-direction: row; gap: .32em; margin-top: 18px; font-size: var(--nm, 34px); }
+  .wide .from .amp { transform: rotate(-6deg) translateY(.04em); font-size: 1.7em; line-height: .8; margin: 0 .04em; }
+  .wide .from .d { margin-top: 12px; font-size: 15px; }
+
+  .open-hint {
+    position: absolute; left: 0; top: 0; transform: translateX(-50%);
+    background: none; border: 0; cursor: pointer; padding: 13px 12px; min-height: 44px;
+    color: var(--ivory); font-size: max(9px, calc(var(--ew, 343px) * .031)); font-weight: 600; letter-spacing: .38em; text-indent: .38em; white-space: nowrap;
+    text-shadow: 0 1px 0 rgba(20, 0, 5, .55);
+    display: flex; align-items: center; gap: calc(var(--ew, 343px) * .03);
+  }
+  .open-hint::before, .open-hint::after { content: ""; width: calc(var(--ew, 343px) * .055); height: 1px; background: currentColor; opacity: .5; }
+  .wide .open-hint { font-size: 11.5px; letter-spacing: .42em; text-indent: .42em; gap: 12px; }
+  .wide .open-hint::before, .wide .open-hint::after { width: 22px; }
+
+  /* pieczęć: wypalone PNG (całość, cień, dwie połówki, okruchy) */
+  .seal { position: absolute; left: 0; top: 0; width: 176px; height: 176px; border: 0; background: none; cursor: pointer; padding: 0;
+    border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+  .seal:focus-visible { outline-offset: 8px; }
+  .seal-in { position: absolute; inset: 0; }
+  .seal img { position: absolute; left: var(--ix, -14%); top: var(--iy, -14%); width: var(--is, 128%); height: var(--is, 128%); max-width: none; pointer-events: none; }
+  .seal .s-left { transform-origin: 38% 52%; }
+  .seal .s-right { transform-origin: 64% 52%; }
+  .seal .crumb { width: auto; height: auto; opacity: 0; }
+
+  /* karta: klon pierwszego ekranu strony, przeskalowany; papier czerpany (postrzępiony brzeg z maski) */
+  .card { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .card-shadow { position: absolute; inset: 0; box-shadow: 0 1px 2px rgba(20,0,5,.35), 0 0 0 1px rgba(120, 80, 50, .08), 0 30px 70px rgba(15, 0, 4, .55); }
+  .card-under { position: absolute; inset: 0; opacity: 0; }
+  .card .hero { position: absolute; inset: 0; min-height: 0 !important; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+  .card .scroll-cue { visibility: hidden; }
+
+  /* tylko na czas animacji */
+  .anim .seal-in, .anim .seal img, .anim .flap-wrap, .anim .card, .anim .e, .anim .open-hint, .anim .stage-light { will-change: transform, opacity; }
+  .anim .flap { will-change: transform; }   /* bez opacity: grupowanie spłaszczyłoby 3D i zepsuło odwracanie klapki */
+
+  /* ===================== STRONA ===================== */
+  section { position: relative; }
+  .caps-s { font-size: 12.5px; font-weight: 600; letter-spacing: .4em; text-indent: .4em; }
+  .script, .wine-card h2, .przyjecie h2, .rsvp-card h2, .lace-card h2 { word-spacing: .12em; }
+  .script { font-family: var(--script); font-weight: 400; line-height: 1; }
+
+  /* Pierwszy ekran: papier czerpany + suszone kwiaty (ta sama kompozycja jest kartą w kopercie) */
+  .hero {
+    min-height: 100vh; min-height: 100svh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: 72px 28px 96px;
+    background:
+      radial-gradient(80% 62% at 45% 55%, rgba(243,235,221,.94), rgba(243,235,221,.7) 65%, rgba(243,235,221,.25)),
+      url("https://images.unsplash.com/photo-1619422305621-cd7f0763d5d0?w=900&q=80&auto=format&fit=crop") 70% center/cover,
+      var(--ivory);
+    color: var(--ink);
+  }
+  .hero .caps-s { color: var(--wine); }
+  .hero h1 { margin-top: 34px; font-weight: 400; font-size: clamp(44px, 13.5vw, 56px); }
+  .hero h1 .nm { display: block; font-family: var(--caps); font-size: 1em; line-height: 1; letter-spacing: .2em; text-indent: .2em; color: var(--wine); }
+  .hero h1 .amp { display: block; font-family: var(--script); font-size: 74px; line-height: .78; color: var(--gold); margin: 6px 0 4px; }
+  .hero .rule { width: 1px; height: 46px; background: var(--wine); opacity: .35; margin: 30px auto 24px; }
+  .hero .date { font-size: 24px; letter-spacing: .32em; text-indent: .32em; color: var(--ink); font-weight: 500; }
+  .hero .place { margin-top: 12px; font-style: italic; font-size: 21px; color: var(--wine); }
+  .hero .place small { display: block; font-style: normal; font-size: 16px; color: rgba(74,14,23,.75); margin-top: 2px; }
+  .hero .greet { margin-top: 30px; max-width: 300px; font-size: 18px; line-height: 1.6; text-wrap: balance; color: rgba(74,14,23,.88); }
+  .hero .greet .script { display: block; font-size: clamp(26px, 8.2vw, 32px); color: var(--wine); margin-bottom: 8px; text-wrap: balance; }
+  .scroll-cue { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 11px; font-weight: 600; letter-spacing: .4em; text-indent: .4em; color: var(--wine); opacity: .7; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .scroll-cue::after { content: ""; width: 1px; height: 26px; background: currentColor; }
+  body.site-on .site .scroll-cue { animation: cueIn .8s .5s ease both; }
+  @keyframes cueIn { from { opacity: 0; } to { opacity: .7; } }
+
+  /* Karta burgundowa na zdjęciu */
+  .photo-sec { padding: 72px 22px; background-size: cover; background-position: center; }
+  .wine-card {
+    position: relative; text-align: center; color: var(--ivory);
+    padding: 46px 26px 42px;
+    background: var(--wine) var(--linen) center/cover;
+    background-blend-mode: soft-light;
+    box-shadow: 0 2px 4px rgba(40,0,10,.25), 0 24px 50px rgba(40,0,10,.35);
+  }
+  .wine-card::before { content: ""; position: absolute; inset: 9px; border: 1px solid rgba(243,235,221,.38); pointer-events: none; }
+  .wine-card h2 { font-family: var(--script); font-weight: 400; font-size: 52px; line-height: 1; color: var(--ivory); }
+  .wine-card .caps-s { color: rgba(243,235,221,.8); margin-top: 14px; }
+  .wine-card .big { font-family: var(--caps); font-size: 50px; letter-spacing: .12em; text-indent: .12em; line-height: 1; margin: 26px 0 6px; }
+  .wine-card .where { font-size: 21px; font-weight: 500; margin-top: 18px; line-height: 1.35; }
+  .wine-card .addr { font-size: 17px; opacity: .82; font-style: italic; }
+  .btn-line {
+    display: inline-block; margin-top: 28px; padding: 13px 26px;
+    border: 1px solid rgba(243,235,221,.6); border-radius: 999px;
+    color: var(--ivory); text-decoration: none; font-size: 12.5px; font-weight: 600; letter-spacing: .32em; text-indent: .32em;
+  }
+  .btn-line:hover { background: rgba(243,235,221,.1); }
+  .ceremonia { background-image: url("https://images.unsplash.com/photo-1558568368-dc03d41f78df?w=1200&q=80&auto=format&fit=crop"); }
+  .ceremonia::before { content: ""; position: absolute; inset: 0; background: rgba(243,235,221,.18); }
+
+  /* Pas burgundu z odliczaniem */
+  .band {
+    padding: 64px 20px 58px; text-align: center; color: var(--ivory);
+    background: var(--wine) url("https://images.unsplash.com/photo-1629197520669-0210d6b270d9?w=1400&q=80&auto=format&fit=crop") center/cover;
+    background-blend-mode: soft-light;
+  }
+  .band .caps-s { color: rgba(243,235,221,.78); }
+  .count { display: flex; justify-content: center; align-items: flex-start; margin-top: 26px; }
+  .count .u { min-width: 66px; }
+  .count b { display: block; font-weight: 400; font-size: 46px; line-height: 1; font-variant-numeric: lining-nums tabular-nums; letter-spacing: .02em; }
+  .count small { display: block; margin-top: 10px; font-size: 11px; font-weight: 600; letter-spacing: .3em; text-indent: .3em; opacity: .72; }
+  .count i { font-style: normal; font-size: 34px; line-height: 1.15; opacity: .45; padding: 0 2px; }
+  .band .script { font-size: 40px; margin-top: 30px; color: var(--ivory); }
+
+  /* Przyjęcie: świece na cegle */
+  .przyjecie {
+    min-height: 620px; display: flex; align-items: flex-end;
+    padding: 0 28px 60px; color: var(--ivory); text-align: center;
+    background:
+      linear-gradient(180deg, rgba(30,3,8,.15) 0%, rgba(30,3,8,.35) 38%, rgba(40,5,12,.92) 72%, #3D0A12 100%),
+      url("https://images.unsplash.com/photo-1636599760635-1d5c023fbac1?w=1200&q=80&auto=format&fit=crop") 50% 30%/cover;
+  }
+  .przyjecie .in { width: 100%; position: relative; }
+  .przyjecie h2 { font-family: var(--script); font-weight: 400; font-size: 54px; line-height: 1; }
+  .przyjecie .caps-s { margin-top: 14px; opacity: .85; }
+  .przyjecie .venue { font-family: var(--caps); font-size: 44px; letter-spacing: .22em; text-indent: .22em; margin-top: 22px; line-height: 1; }
+  .przyjecie p { font-size: 18px; margin: 16px auto 0; max-width: 30ch; opacity: .9; }
+
+  /* RSVP */
+  .rsvp {
+    padding: 70px 18px;
+    background: linear-gradient(rgba(25,2,7,.35), rgba(25,2,7,.55)),
+      url("https://images.unsplash.com/photo-1516565349308-c76fe36a115c?w=1400&q=80&auto=format&fit=crop") center/cover;
+  }
+  .rsvp-card {
+    position: relative; color: var(--ivory);
+    background: rgba(94, 21, 32, .78);
+    -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
+    border: 1px solid rgba(243,235,221,.22); border-radius: 10px;
+    padding: 40px 20px 30px;
+    box-shadow: 0 30px 60px rgba(10,0,3,.45);
+  }
+  .rsvp-card header { text-align: center; }
+  .rsvp-card h2 { font-family: var(--script); font-weight: 400; font-size: 46px; line-height: 1.05; }
+  .rsvp-card header p { margin-top: 12px; font-size: 17px; opacity: .85; }
+  .rsvp-card header .caps-s { display: block; margin-top: 10px; opacity: .7; font-size: 11.5px; }
+  .q { margin-top: 30px; }
+  .q > .lab { display: block; font-family: var(--caps); font-size: 22px; letter-spacing: .26em; text-indent: .26em; text-align: center; margin-bottom: 12px; }
+  .q > .qt { display: block; text-align: center; font-size: 17.5px; margin-bottom: 12px; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile {
+    cursor: pointer; border: 1px solid rgba(243,235,221,.4); border-radius: 8px; background: rgba(243,235,221,.04);
+    padding: 12px 8px; text-align: center; font-size: 17px; hyphens: manual; line-height: 1.25; min-height: 64px;
+    display: flex; align-items: center; justify-content: center; transition: background .2s, color .2s, border-color .2s;
+  }
+  .tile[aria-pressed="true"] { background: var(--ivory); color: var(--wine); border-color: var(--ivory); font-weight: 600; }
+  .tiles.small .tile { min-height: 50px; padding: 10px 8px; }
+  /* wąskie telefony (360 px): więcej miejsca na kafle, żeby odpowiedzi mieściły się w 2 liniach */
+  @media (max-width: 380px) {
+    .rsvp { padding-left: 12px; padding-right: 12px; }
+    .rsvp-card { padding-left: 14px; padding-right: 14px; }
+    .tiles { gap: 8px; }
+    .tile { font-size: 16.5px; }
+  }
+  .rsvp-card hr { border: 0; height: 1px; background: rgba(243,235,221,.2); margin: 32px 0 0; }
+  .rsvp-card textarea {
+    width: 100%; min-height: 96px; resize: vertical; margin-top: 2px;
+    background: rgba(243,235,221,.06); border: 1px solid rgba(243,235,221,.4); border-radius: 8px;
+    padding: 12px 14px; font-size: 17px; color: var(--ivory);
+  }
+  .rsvp-card textarea::placeholder { color: rgba(243,235,221,.6); font-style: italic; }
+  .send {
+    display: block; width: 100%; margin-top: 30px; padding: 17px; cursor: pointer;
+    background: var(--ivory); color: var(--wine); border: 0; border-radius: 999px;
+    font-size: 14px; font-weight: 600; letter-spacing: .5em; text-indent: .5em;
+    box-shadow: 0 6px 18px rgba(10,0,3,.35);
+  }
+  .send:hover { background: #fff; }
+
+  /* Karta w koronkowej ramce */
+  .kontakt {
+    padding: 64px 18px 72px;
+    background: var(--wine) var(--linen) center/cover;
+    background-blend-mode: soft-light;
+  }
+  .lace-frame { position: relative; padding: 24px; }
+  .lace-frame .lace-ring {
+    position: absolute; inset: 0;
+    background: url("https://images.unsplash.com/photo-1627012898015-aa708e5c53ee?w=800&q=85&auto=format&fit=crop") center/360px;
+    -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+    filter: url(#laceIvory) drop-shadow(0 1px 1px rgba(60, 30, 20, .35)) drop-shadow(0 6px 10px rgba(60, 30, 20, .18));
+  }
+  .lace-card {
+    position: relative; text-align: center; color: var(--ink);
+    background: linear-gradient(rgba(247,241,231,.5), rgba(247,241,231,.5)), var(--ivory) var(--paper) center/cover;
+    background-blend-mode: normal, multiply;
+    padding: 40px 22px 38px;
+    box-shadow: 0 0 0 1px rgba(94,21,32,.18), 0 1px 3px rgba(60,30,20,.2);
+  }
+  .mono { width: 104px; height: 104px; margin: 0 auto; border: 1px solid rgba(94,21,32,.4); border-radius: 50%; position: relative;
+    display: flex; align-items: center; justify-content: center; font-family: var(--caps); font-size: 34px; color: var(--wine); letter-spacing: .1em; }
+  .mono::before { content: ""; position: absolute; inset: 5px; border: 1px solid rgba(94,21,32,.18); border-radius: 50%; }
+  .mono .script { font-size: 40px; color: var(--gold); margin: 0 4px 0 0; }
+  .lace-card h2 { margin-top: 24px; font-family: var(--script); font-weight: 400; font-size: 42px; color: var(--wine); line-height: 1.05; }
+  .lace-card > p { margin: 12px auto 0; max-width: 28ch; font-size: 17.5px; color: rgba(74,14,23,.88); }
+  .people { margin-top: 26px; display: grid; gap: 18px; }
+  .people .who { font-family: var(--caps); font-size: 22px; letter-spacing: .24em; text-indent: .24em; color: var(--wine); }
+  .people a { display: block; color: var(--ink); text-decoration: none; font-size: 19px; font-weight: 500; letter-spacing: .06em; margin-top: 2px; }
+  .people a:hover { text-decoration: underline; }
+
+  footer.foot {
+    padding: 56px 20px 52px; text-align: center; color: var(--wine);
+    background: linear-gradient(rgba(247,241,231,.5), rgba(247,241,231,.5)), var(--ivory) var(--paper) center/cover;
+    background-blend-mode: normal, multiply;
+  }
+  footer .script { font-size: 46px; color: var(--wine); }
+  footer p { font-size: 16px; letter-spacing: .26em; text-indent: .26em; margin-top: 12px; color: var(--ink); opacity: .8; }
+  #names:focus { outline: none; }
+  .replay { margin-top: 26px; background: none; border: 1px solid rgba(94,21,32,.45); border-radius: 999px; color: var(--wine); padding: 10px 20px; font-size: 13px; letter-spacing: .14em; cursor: pointer; opacity: .8; }
+  .mock-note { display: block; margin-top: 10px; font-size: 13px; font-style: italic; opacity: .55; letter-spacing: 0; text-indent: 0; }
+
+  /* subtelne pojawianie się przy przewijaniu */
+  .rv { opacity: 0; transform: translateY(18px); transition: opacity .9s ease, transform .9s cubic-bezier(.2,.6,.2,1); }
+  .rv.in { opacity: 1; transform: none; }
+
+  /* ===================== TABLET (≥ 600 px): jedna kolumna, karty o stałej szerokości ===================== */
+  @media (min-width: 600px) {
+    .hero h1 { font-size: clamp(56px, 8.4vw, 76px); }
+    .hero h1 .amp { font-size: 1.32em; }
+    .hero .greet { max-width: 360px; }
+    .wine-card, .rsvp-card, .lace-frame, .przyjecie .in { max-width: 560px; margin-left: auto; margin-right: auto; }
+    .photo-sec { padding: 96px 32px; }
+    .przyjecie { min-height: 680px; }
+  }
+
+  /* ===================== KOMPUTER (≥ 960 px): pełna szerokość, treść ≤ 1200 px ===================== */
+  @media (min-width: 960px) {
+    .hero { padding: 80px 40px 110px;
+      background:
+        radial-gradient(62% 70% at 47% 52%, rgba(243,235,221,.95), rgba(243,235,221,.74) 62%, rgba(243,235,221,.28)),
+        url("https://images.unsplash.com/photo-1619422305621-cd7f0763d5d0?w=2000&q=78&auto=format&fit=crop") 70% 40%/cover,
+        var(--ivory); }
+    .hero .caps-s { font-size: 13.5px; }
+    .hero .greet { max-width: 440px; font-size: 19px; }
+    .hero .greet .script { font-size: 36px; }
+    .hero .date { font-size: clamp(24px, 1.9vw, 30px); }
+    .hero .place { font-size: 23px; }
+
+    .caps-s { font-size: 13px; }
+    /* Ceremonia i Przyjęcie obok siebie (dzień · wieczór), odliczanie pod nimi na całą szerokość */
+    .program { display: grid; grid-template-columns: 1fr 1fr; }
+    .program .ceremonia { grid-area: 1 / 1; }
+    .program .przyjecie { grid-area: 1 / 2; }
+    .program .band { grid-area: 2 / 1 / 3 / 3; }
+    .ceremonia, .przyjecie { min-height: clamp(600px, 74vh, 780px); display: flex; align-items: center; justify-content: center; padding: 96px clamp(32px, 5vw, 80px); }
+    .ceremonia .wine-card, .przyjecie .in { width: 100%; max-width: 460px; min-height: 420px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .przyjecie { background:
+        linear-gradient(180deg, rgba(30,3,8,.30), rgba(30,3,8,.55)),
+        url("https://images.unsplash.com/photo-1636599760635-1d5c023fbac1?w=1400&q=80&auto=format&fit=crop") 50% 40%/cover; }
+    .przyjecie .in { padding: 46px 26px 42px; background: rgba(46, 6, 14, .62); box-shadow: 0 24px 50px rgba(10,0,3,.4); }
+    .przyjecie .in::before { content: ""; position: absolute; inset: 9px; border: 1px solid rgba(243,235,221,.32); pointer-events: none; }
+    .przyjecie h2, .wine-card h2 { font-size: clamp(52px, 4vw, 64px); }
+    .przyjecie .venue { font-size: 50px; margin-top: 26px; }
+    .wine-card .big { margin-top: 26px; }
+
+    .band { padding: 84px 40px 78px; }
+    .count { margin-top: 30px; }
+    .count .u { min-width: 128px; }
+    .count b { font-size: clamp(56px, 5vw, 80px); }
+    .count i { font-size: clamp(40px, 3.6vw, 58px); padding: 0 10px; }
+    .count small { font-size: 12px; margin-top: 14px; }
+    .band .script { font-size: clamp(44px, 3.4vw, 56px); margin-top: 36px; }
+
+    .rsvp { padding: 120px 40px; }
+    .rsvp-card { max-width: 640px; padding: 56px 56px 46px; }
+    .rsvp-card h2 { font-size: 56px; }
+    .tiles { gap: 14px; }
+
+    .kontakt { padding: 110px 40px 120px; }
+    .lace-frame { max-width: 580px; }
+    .lace-card { padding: 52px 40px 48px; }
+    .people { grid-template-columns: 1fr 1fr; gap: 24px; }
+
+    footer.foot { padding: 72px 40px 64px; }
+    footer .script { font-size: 56px; }
+  }
+  /* pierwszy ekran na poziomym ekranie: imiona w jednym wierszu */
+  @media (min-width: 960px) and (min-aspect-ratio: 1/1) {
+    .hero h1 { display: flex; align-items: center; justify-content: center; gap: .3em; font-size: clamp(56px, min(6vw, 11vh), 112px); margin-top: 28px; }
+    .hero h1 .nm { display: inline-block; }
+    .hero h1 .amp { display: inline-block; font-size: 1.3em; line-height: 1; margin: 0; transform: translateY(.04em); }
+    .hero .rule { height: 40px; margin: 26px auto 22px; }
+  }
+
+  /* ograniczony ruch (klasa .rm ustawiana z prefers-reduced-motion): tylko przenikanie */
+  .rm .rv { transform: none; transition: opacity .6s ease; }
+  .rm .stage.fade { transition: opacity .5s ease; opacity: 0; }
+</style>
+</head>
+<body>
+
+<!-- definicje SVG: tylko ramka koronkowa w sekcji kontaktu (statyczna, poza animacją otwarcia) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <filter id="laceIvory" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="0 0 0 0 0.99  0 0 0 0 0.97  0 0 0 0 0.93  0.9 3.0 0.3 0 -2.75"/>
+    </filter>
+  </defs>
+</svg>
+
+<!-- ================= KOPERTA ================= -->
+<div class="stage" id="stage" role="dialog" aria-label="Zaproszenie w kopercie">
+  <div class="stage-bg"></div>
+  <div class="stage-light" id="stageLight"></div>
+
+  <div class="e e-shadow" id="eShadow"></div>
+  <div class="e e-back" id="eBack"><div class="tex"></div></div>
+
+  <div class="e flap-wrap" id="flapWrap">
+    <div class="flap" id="flap">
+      <div class="flap-face flap-back" id="flapBack"><div class="tex lining" id="flapBackTex"></div><div class="shade" id="flapBackShade"></div></div>
+      <div class="flap-face flap-front" id="flapFront">
+        <div class="tex" id="flapTex"></div>
+        <div class="shade" id="flapFrontShade"></div>
+        <div class="env-text to" id="toText">
+          <div class="s">Kochani</div>
+          <div class="n">ANNA I TOMEK</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="card" aria-hidden="true">
+    <div class="card-shadow" id="cardShadow"></div>
+    <div class="card-under hero" id="cardUnder"></div>
+  </div>
+
+  <div class="e e-front" id="eFront"><div class="tex" id="frontTex"></div><svg class="seams" id="seams" aria-hidden="true"></svg></div>
+  <div class="e e-bottom" id="eBottom"><div class="tex" id="bottomTex"></div></div>
+
+  <div class="e e-flapshadow" id="eFlapShadow"><div class="flap-cast" id="flapCast"></div></div>
+
+  <div class="e e-text" id="eText" aria-hidden="true">
+    <div class="env-text from" id="fromText">
+      <span class="k">LIST MIŁOSNY OD</span>
+      <span class="names">
+        <span class="nm">NATALIA</span>
+        <span class="gap"></span>
+        <span class="nm">PIOTR</span>
+        <span class="amp">&amp;</span>
+      </span>
+      <span class="d">18 · 08 · 2028</span>
+    </div>
+  </div>
+
+  <button class="seal" id="seal" aria-label="Otwórz zaproszenie — złam pieczęć">
+    <span class="seal-in" id="sealIn">
+      <img class="s-shadow" id="sShadow" src="../assets/seal-shadow.webp" alt="">
+      <img class="s-half s-left" id="sLeft" src="../assets/seal-left.webp" alt="">
+      <img class="s-half s-right" id="sRight" src="../assets/seal-right.webp" alt="">
+      <img class="s-whole" id="sWhole" src="../assets/seal.webp" alt="">
+    </span>
+    <img class="crumb" src="../assets/seal-crumb-1.png" alt="">
+    <img class="crumb" src="../assets/seal-crumb-2.png" alt="">
+    <img class="crumb" src="../assets/seal-crumb-3.png" alt="">
+    <img class="crumb" src="../assets/seal-crumb-4.png" alt="">
+  </button>
+  <button class="open-hint" id="openBtn">OTWÓRZ ZAPROSZENIE</button>
+</div>
+
+<!-- ================= STRONA ================= -->
+<main class="site" id="site" aria-hidden="true">
+  <section class="hero" id="start">
+    <span class="caps-s">ZAPRASZAMY NA NASZ ŚLUB</span>
+    <h1 tabindex="-1" id="names">
+      <span class="nm">NATALIA</span>
+      <span class="amp">&amp;</span>
+      <span class="nm">PIOTR</span>
+    </h1>
+    <div class="rule"></div>
+    <div class="date">18 · 08 · 2028</div>
+    <div class="place">Sarah · Kuklice<small>pod Wrocławiem</small></div>
+    <p class="greet"><span class="script">Kochani Anna i Tomek,</span>bardzo chcemy, żebyście byli z nami tego dnia.</p>
+    <div class="scroll-cue" aria-hidden="true">PRZEWIŃ</div>
+  </section>
+
+  <div class="program">
+    <section class="photo-sec ceremonia" id="ceremonia">
+      <div class="wine-card rv">
+        <h2>Ceremonia</h2>
+        <div class="caps-s">PIĄTEK, 18 SIERPNIA 2028</div>
+        <div class="big">15:00</div>
+        <div class="where">Kościół pw. [nazwa kościoła]</div>
+        <div class="addr">[ulica i numer], [miejscowość]</div>
+        <a class="btn-line" href="https://maps.google.com/?q=Kuklice" target="_blank" rel="noopener">JAK DOJECHAĆ</a>
+      </div>
+    </section>
+
+    <section class="band" id="odliczanie">
+      <div class="caps-s rv">DO ŚLUBU ZOSTAŁO</div>
+      <div class="count rv" id="countdown" role="timer" aria-label="Czas do ślubu">
+        <div class="u"><b data-u="d">0</b><small>DNI</small></div><i>:</i>
+        <div class="u"><b data-u="h">0</b><small>GODZ</small></div><i>:</i>
+        <div class="u"><b data-u="m">0</b><small>MIN</small></div><i>:</i>
+        <div class="u"><b data-u="s">0</b><small>SEK</small></div>
+      </div>
+      <div class="script rv">Nie możemy się Was doczekać</div>
+    </section>
+
+    <section class="przyjecie" id="przyjecie">
+      <div class="in rv">
+        <h2>Przyjęcie</h2>
+        <div class="caps-s">OD 17:00</div>
+        <div class="venue">SARAH</div>
+        <p>Kolacja przy świecach w ceglanych piwnicach, Kuklice pod Wrocławiem.</p>
+        <a class="btn-line" href="https://maps.google.com/?q=Sarah+Kuklice" target="_blank" rel="noopener">JAK DOJECHAĆ</a>
+      </div>
+    </section>
+  </div>
+
+  <section class="rsvp" id="rsvp">
+    <form class="rsvp-card rv" onsubmit="return false">
+      <header>
+        <h2>Potwierdźcie obecność</h2>
+        <p>Odpowiedzcie, proszę, za siebie i za osobę towarzyszącą.</p>
+        <span class="caps-s">DO 30 CZERWCA 2028</span>
+      </header>
+
+      <div class="q" role="group" aria-label="Anna">
+        <span class="lab">ANNA</span>
+        <div class="tiles">
+          <button type="button" class="tile" aria-pressed="true">Z radością przyjdę</button>
+          <button type="button" class="tile" aria-pressed="false">Niestety nie dam rady</button>
+        </div>
+      </div>
+      <div class="q" role="group" aria-label="Tomek">
+        <span class="lab">TOMEK</span>
+        <div class="tiles">
+          <button type="button" class="tile" aria-pressed="false">Z radością przyjdę</button>
+          <button type="button" class="tile" aria-pressed="false">Niestety nie dam rady</button>
+        </div>
+      </div>
+      <hr>
+      <div class="q" role="group" aria-label="Autobus">
+        <span class="qt">Pojedziecie autobusem z Wrocławia?</span>
+        <div class="tiles small">
+          <button type="button" class="tile" aria-pressed="false">Tak</button>
+          <button type="button" class="tile" aria-pressed="false">Nie, dojedziemy sami</button>
+        </div>
+      </div>
+      <div class="q" role="group" aria-label="Nocleg">
+        <span class="qt">Potrzebujecie noclegu?</span>
+        <div class="tiles small">
+          <button type="button" class="tile" aria-pressed="false">Tak</button>
+          <button type="button" class="tile" aria-pressed="false">Nie</button>
+        </div>
+      </div>
+      <label class="q" style="display:block">
+        <span class="qt">Uwagi</span>
+        <textarea placeholder="Dieta, alergie, pytania…"></textarea>
+      </label>
+      <button type="submit" class="send">WYŚLIJ</button>
+    </form>
+  </section>
+
+  <section class="kontakt" id="kontakt">
+    <div class="lace-frame rv">
+      <div class="lace-ring" id="laceRing" aria-hidden="true"></div>
+      <div class="lace-card">
+        <div class="mono" aria-hidden="true">N<span class="script">&amp;</span>P</div>
+        <h2>Masz pytanie?</h2>
+        <p>Zadzwoń albo napisz do nas — chętnie pomożemy z dojazdem i noclegiem.</p>
+        <div class="people">
+          <div><div class="who">NATALIA</div><a href="tel:+48600000000">+48 600 000 000</a></div>
+          <div><div class="who">PIOTR</div><a href="tel:+48600000001">+48 600 000 001</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="script">Natalia &amp; Piotr</div>
+    <p>18 · 08 · 2028</p>
+    <button class="replay" id="replay" type="button">Pokaż kopertę jeszcze raz</button>
+    <span class="mock-note">przycisk tylko w makiecie</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement, stage = $('stage'), site = $('site'), hero = $('start'), card = $('card');
+  var Q = location.search;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // podgląd: ?motion=full wymusza pełną animację, ?motion=reduce — wersję ograniczoną
+  if (/[?&]motion=full/.test(Q)) reduce = false;
+  if (/[?&]motion=reduce/.test(Q)) reduce = true;
+  if (reduce) root.classList.add('rm');
+
+  // geometria pieczęci z generatora (design/assets/seal-meta.json): środek odcisku w PNG
+  var SEAL = { stamp: [0.5169, 0.4999], img: 1.30,       // obraz PNG = 130 % widocznej średnicy wosku
+               wax: [0.101, 0.114, 0.902, 0.930] };     // zasięg wosku w PNG (x0, y0, x1, y1) — z seal-meta.json
+  SEAL.waxT = (SEAL.stamp[1] - SEAL.wax[1]) * SEAL.img; SEAL.waxB = (SEAL.wax[3] - SEAL.stamp[1]) * SEAL.img;   // w jednostkach D
+  var LACE = { len: 760, top: 8 };                       // pasek koronki: długość i położenie krawędzi (px CSS)
+
+  function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+  // krzywa cubic-bezier jak w CSS (do próbkowania ruchu karty złożonego z ruchem kamery)
+  function bezier(x1, y1, x2, y2) {
+    function B(u, a, b) { return 3 * (1 - u) * (1 - u) * u * a + 3 * (1 - u) * u * u * b + u * u * u; }
+    return function (t) { if (t <= 0) return 0; if (t >= 1) return 1; var lo = 0, hi = 1, u = t; for (var i = 0; i < 28; i++) { u = (lo + hi) / 2; if (B(u, x1, x2) < t) lo = u; else hi = u; } return B(u, y1, y2); };
+  }
+  function poly(pts) { return 'polygon(' + pts.map(function (p) { return p[0].toFixed(1) + 'px ' + p[1].toFixed(1) + 'px'; }).join(',') + ')'; }
+  function px(el, x, y, w, h) { el.style.left = x + 'px'; el.style.top = y + 'px'; if (w != null) el.style.width = w + 'px'; if (h != null) el.style.height = h + 'px'; }
+  function el(name, attrs, parent) { var n = document.createElementNS(NS, name); for (var k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; }
+
+  /* karta w kopercie = klon pierwszego ekranu (ta sama treść i kompozycja) */
+  var heroClone = hero.cloneNode(true);
+  heroClone.removeAttribute('id');
+  heroClone.querySelectorAll('[id]').forEach(function (n) { n.removeAttribute('id'); });
+  heroClone.querySelectorAll('[tabindex]').forEach(function (n) { n.removeAttribute('tabindex'); });
+  card.appendChild(heroClone);
+
+  /* ---------- geometria ---------- */
+  var G = {};
+  function layout() {
+    var vw = stage.clientWidth, vh = stage.clientHeight;
+    var phone = vw < 600, wide = !phone && vw >= vh * 1.05;
+    var ex, ey, ew, eh, A, Amax, D;
+    if (phone) {                         // telefon: koperta pionowa 0,76 (szer. : wys.; prośba pary, było 0,70) jak przedmiot na tle świec;
+      ew = Math.round(vw * 0.88); eh = Math.round(ew / 0.76);          // na niskich ekranach maleje według wysokości
+      if (eh > vh * 0.80) { eh = Math.round(vh * 0.80); ew = Math.round(eh * 0.76); }
+      ex = Math.round((vw - ew) / 2); ey = Math.round((vh - eh) / 2);
+      Amax = eh * 0.46; D = Math.round(ew * 0.30);                     // pieczęć = 30 % szerokości koperty
+    } else if (wide) {                   // komputer: koperta pozioma ~3:2
+      ew = Math.round(Math.min(900, vw * 0.70, vh * 0.63 * 1.5)); eh = Math.round(ew / 1.5);
+      ex = Math.round((vw - ew) / 2); ey = Math.round(vh * 0.56 - eh / 2);
+      Amax = eh * 0.45; D = Math.round(clamp(eh * 0.33, 128, 196));
+    } else {                             // tablet pionowo: koperta pionowa 0,76 na środku
+      eh = Math.round(Math.min(vh * 0.70, vw * 0.8 / 0.76)); ew = Math.round(eh * 0.76);
+      ex = Math.round((vw - ew) / 2); ey = Math.round(vh * 0.58 - eh / 2);
+      Amax = Math.min(eh * 0.46, ew * 0.8); D = Math.round(ew * 0.30);
+    }
+    stage.classList.toggle('wide', wide);
+    stage.style.setProperty('--ew', ew + 'px');                       // jednostka całej kompozycji koperty (CSS)
+    ['eShadow', 'eBack', 'flapWrap', 'eFront', 'eBottom', 'eFlapShadow', 'eText'].forEach(function (id) { px($(id), ex, ey, ew, eh); });
+
+    // pion napisów: pieczęć → „OTWÓRZ ZAPROSZENIE” → „LIST MIŁOSNY OD” → imiona → data; nic się nie styka
+    // (wysokości mierzone po ustawieniu --ew; odstępy też w jednostkach koperty, min. 8 px)
+    var from = $('fromText'), hint = $('openBtn');
+    if (wide) from.style.setProperty('--nm', Math.round(clamp(eh * 0.075, 26, 42)) + 'px');
+    from.style.top = '0px'; from.style.bottom = 'auto';
+    var hrng = document.createRange(); hrng.selectNodeContents(hint);
+    var contentH = from.offsetHeight, hintT = hrng.getBoundingClientRect().height, hintH = hint.offsetHeight;
+    var waxLow = D * SEAL.waxB, GAP = Math.max(10, ew * 0.034), padB = Math.round(eh * 0.055);
+    A = Math.round(clamp(eh - (waxLow + GAP + hintT + GAP + contentH + padB), eh * 0.3, Amax));
+    G = { vw: vw, vh: vh, phone: phone, wide: wide, ex: ex, ey: ey, ew: ew, eh: eh, A: A, D: D, seal: SEAL };
+
+    // przód (skrzydełka z wycięciem V) i dolna klapka
+    var pocket = A * 0.3, apex = A + Math.min(34, eh * 0.06);
+    $('frontTex').style.clipPath = poly([[0, 0], [ew / 2, pocket], [ew, 0], [ew, eh], [0, eh]]);
+    $('bottomTex').style.clipPath = poly([[0, eh], [ew / 2, apex], [ew, eh]]);
+    seams(ew, eh, apex);
+
+    // klapka: trójkąt + koronka wzdłuż obu krawędzi (pasek WebP obrócony wzdłuż krawędzi)
+    var FH = A + 44;
+    var flap = $('flap'); flap.style.height = FH + 'px';
+    var wrap = $('flapWrap'); wrap.style.perspective = '1200px';
+    wrap.style.perspectiveOrigin = (ew / 2) + 'px ' + (vh / 2 - ey) + 'px';     // oko widza: środek ekranu
+    var tri = poly([[0, 0], [ew, 0], [ew / 2, A]]);
+    $('flapTex').style.clipPath = tri; $('flapBackTex').style.clipPath = tri;
+    $('flapFrontShade').style.clipPath = tri; $('flapBackShade').style.clipPath = tri;
+    laceStrips($('flapFront'), ew, A, false);
+    laceStrips($('flapBack'), ew, A, false);
+    laceStrips($('eFlapShadow'), ew, A, true);
+    flapCast(ew, A);
+    $('toText').style.top = Math.round(A * (wide ? 0.17 : 0.13)) + 'px';
+
+    // pieczęć na czubku klapki; obraz PNG przesunięty tak, by środek odcisku trafił w czubek
+    var seal = $('seal'), is = D * SEAL.img;
+    px(seal, ex + ew / 2 - D / 2, ey + A - D / 2, D, D);
+    seal.style.setProperty('--is', is + 'px');
+    seal.style.setProperty('--ix', (D / 2 - SEAL.stamp[0] * is) + 'px');
+    seal.style.setProperty('--iy', (D / 2 - SEAL.stamp[1] * is) + 'px');
+    var crumbs = seal.querySelectorAll('.crumb'), cpos = [[0.50, 0.30], [0.47, 0.55], [0.53, 0.70], [0.49, 0.42]];
+    crumbs.forEach(function (c, i) { var w = (c.naturalWidth || 48) / 3 * (D / 176); c.style.width = w + 'px'; c.style.height = w + 'px'; c.style.left = (cpos[i][0] * D - w / 2) + 'px'; c.style.top = (cpos[i][1] * D - w / 2) + 'px'; });
+
+    // napisy: „OTWÓRZ ZAPROSZENIE” tuż pod woskiem, nadawcy w pozostałym miejscu (wyśrodkowani)
+    px(hint, ex + ew / 2, Math.round(ey + A + waxLow + GAP - (hintH - hintT) / 2));   // tekst (nie przycisk 44 px) w odstępie GAP
+    from.style.top = Math.round(A + waxLow + GAP + hintT + GAP) + 'px'; from.style.bottom = padB + 'px';
+
+    // karta: rozmiar = pierwszy ekran strony; w kopercie przeskalowana (s)
+    var hr = hero.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    var W = hr.width, H = hr.height;
+    var s = Math.min(0.86 * ew / W, (eh - 24) / H);
+    var cw = W * s, ch = H * s;
+    var cx = ex + (ew - cw) / 2, cyIn = ey + Math.round(eh * 0.025);
+    var cyOut = Math.round(ey - ch * (wide ? 0.42 : 0.34));           // ile karty wysuwa się nad kopertę (czubek podszewki zostaje widoczny)
+    var over = Math.round(ch * 0.035);
+    G.card = { W: W, H: H, s: s, x: cx, yIn: cyIn, yOut: cyOut, ch: ch, over: over, hx: hr.left - sr.left, hy: hr.top - sr.top };
+
+    // kamera „cofa się” w czasie otwierania: koperta maleje i zjeżdża, aż otwarta klapka (z zapasem na perspektywę)
+    // i wysunięta karta mieszczą się w kadrze; blok wyśrodkowany w pionie, margines min. 16 px
+    // (klapka z koronką sięga ~A+30 px; w perspektywie przy ~155° wydaje się do 13 % dłuższa)
+    var topExt = Math.max((A + 30) * 1.13 + 12, ey - cyOut + over + 8), total = topExt + eh;
+    var kc = clamp((vh - 32) / total, 0.72, 0.88), blockTop = Math.max(16, (vh - kc * total) / 2);
+    G.cam = { k: kc, cx: vw / 2, cy: Math.round(blockTop + kc * topExt), px: ex + ew / 2, py: ey };
+    px(card, 0, 0, W, H);
+    card.style.transform = 'translate(' + cx + 'px,' + cyIn + 'px) scale(' + s + ')';
+    heroClone.style.height = H + 'px';
+    deckle(W, H, s);
+  }
+
+  // szwy: cień dolnej klapki na skrzydełkach (statyczne SVG, bez filtrów)
+  function seams(w, h, apex) {
+    var svg = $('seams'); svg.innerHTML = ''; svg.setAttribute('width', w); svg.setAttribute('height', h);
+    var defs = el('defs', {}, svg);
+    [['sL', [0, h], [w / 2, apex], 1], ['sR', [w, h], [w / 2, apex], -1]].forEach(function (e) {
+      var a = e[1], b = e[2], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), nx = dy / len * e[3], ny = -dx / len * e[3];
+      if (ny > 0) { nx = -nx; ny = -ny; }                    // normalna w górę (na skrzydełko)
+      var d = 9;
+      var g = el('linearGradient', { id: e[0], gradientUnits: 'userSpaceOnUse', x1: a[0], y1: a[1], x2: a[0] + nx * d, y2: a[1] + ny * d }, defs);
+      el('stop', { offset: 0, 'stop-color': '#12000A', 'stop-opacity': .5 }, g); el('stop', { offset: 1, 'stop-color': '#12000A', 'stop-opacity': 0 }, g);
+      el('path', { d: 'M' + a + ' L' + b + ' L' + (b[0] + nx * d) + ',' + (b[1] + ny * d) + ' L' + (a[0] + nx * d) + ',' + (a[1] + ny * d) + 'Z', fill: 'url(#' + e[0] + ')' }, svg);
+      el('path', { d: 'M' + a + ' L' + b, stroke: 'rgba(255,220,210,.10)', 'stroke-width': 1, fill: 'none', transform: 'translate(' + (-nx) + ',' + (-ny) + ')' }, svg);
+    });
+    // krawędzie wycięcia kieszeni (cień na wnętrzu koperty — widać go po otwarciu)
+    var pocket = G.A * 0.3;
+    el('path', { d: 'M0,0 L' + (w / 2) + ',' + pocket + ' L' + w + ',0', stroke: 'rgba(18,0,8,.55)', 'stroke-width': 2, fill: 'none' }, svg);
+  }
+
+  function laceStrips(host, w, A, isShadow) {
+    host.querySelectorAll('.lace-strip').forEach(function (n) { n.remove(); });
+    var len = Math.hypot(w / 2, A), ang = Math.atan2(A, w / 2) * 180 / Math.PI;
+    [[0, 0, ang], [w / 2, A, -ang]].forEach(function (e) {
+      var d = document.createElement('div'); d.className = 'lace-strip' + (isShadow ? ' sh' : '');
+      d.style.width = Math.ceil(len + 2) + 'px'; d.style.left = e[0] + 'px'; d.style.top = (e[1] - LACE.top) + 'px';
+      d.style.transform = 'rotate(' + e[2] + 'deg)';
+      host.appendChild(d);
+    });
+  }
+  // miękki cień podnoszonej klapki na kopercie (raz narysowany na canvasie → obraz)
+  function flapCast(w, A) {
+    var pad = 30, c = document.createElement('canvas'); c.width = Math.round(w / 2); c.height = Math.round((A + pad) / 2);
+    var g = c.getContext('2d'); g.scale(0.5, 0.5); g.filter = 'blur(12px)';
+    g.fillStyle = 'rgba(12,0,4,.85)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, 0); g.lineTo(w / 2, A); g.closePath(); g.fill();
+    var fc = $('flapCast'); fc.style.height = (A + pad) + 'px'; fc.style.backgroundImage = 'url(' + c.toDataURL() + ')';
+  }
+  // postrzępiony brzeg papieru czerpanego: maska rysowana raz, w rozdzielczości karty w kopercie
+  var deckleKey = '';
+  function deckle(W, H, s) {
+    var key = [W, H, s.toFixed(3)].join('x'); if (key === deckleKey) return; deckleKey = key;
+    var dpr = Math.min(2, window.devicePixelRatio || 1), cw = Math.round(W * s * dpr), ch = Math.round(H * s * dpr);
+    var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    var g = c.getContext('2d'), amp = 1.6 * dpr, ins = 2.2 * dpr, seed = 11;
+    function r() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    function edge(x0, y0, x1, y1, nx, ny) {
+      var len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(len / (2.2 * dpr))), w1 = r() * 6, w2 = r() * 6;
+      for (var i = 0; i <= n; i++) {
+        var t = i / n, o = ins + amp * (0.55 * Math.sin(t * len / (9 * dpr) + w1) * Math.sin(t * len / (23 * dpr) + w2) + 0.45 * (r() - 0.5) * 2);
+        g.lineTo(x0 + (x1 - x0) * t + nx * o, y0 + (y1 - y0) * t + ny * o);
+      }
+    }
+    g.fillStyle = '#000'; g.beginPath(); g.moveTo(ins, ins);
+    edge(0, 0, cw, 0, 0, 1); edge(cw, 0, cw, ch, -1, 0); edge(cw, ch, 0, ch, 0, -1); edge(0, ch, 0, 0, 1, 0);
+    g.closePath(); g.fill();
+    // włókna na brzegu: półprzezroczyste drobinki
+    g.globalAlpha = 0.5;
+    for (var i = 0; i < (cw + ch) * 0.25; i++) { var side = r(), t = r(), x, y; if (side < .25) { x = t * cw; y = r() * ins * 1.4; } else if (side < .5) { x = cw - r() * ins * 1.4; y = t * ch; } else if (side < .75) { x = t * cw; y = ch - r() * ins * 1.4; } else { x = r() * ins * 1.4; y = t * ch; } g.fillRect(x, y, dpr * (0.6 + r()), dpr * (0.6 + r())); }
+    var url = 'url(' + c.toDataURL() + ')';
+    heroClone.style.webkitMaskImage = url; heroClone.style.maskImage = url;
+  }
+
+  layout();
+  window.addEventListener('resize', function () { if (!opened) layout(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (!opened) layout(); });
+
+  /* ---------- choreografia otwarcia (Web Animations API: tylko transform i opacity) ----------
+     czasy w ms (telefon / komputer, gdy się różnią):
+     0–150        nacisk na pieczęć (skala 0,96, cień maleje)
+     150–710      pieczęć pęka: połówki rozchodzą się (−13° / +11°) i spadają z przyspieszeniem; 4 okruchy
+     0–220        gaśnie „OTWÓRZ ZAPROSZENIE”;  250–750 gasną napisy nadawcy, 450–800 napisy na klapce
+     450–1350     klapka otwiera się w 3D (rotateX 0→180°, perspektywa 1200 px z oka widza); po ~75° widać
+                  podszewkę; w 900 ms (90°) klapka schodzi pod kartę; cień koronki i cień klapki gasną;
+                  równocześnie (400–1200) kamera cofa się (koperta → ×0,72–0,88 i w dół), żeby otwarta klapka i karta były w kadrze
+     1350–1950/2050  karta wysuwa się z kieszeni (przeciągnięcie ~3,5 % i osiadanie) — dopiero gdy klapka leży otwarta
+     2000/2100 →  koperta spada w dół jak pod wpływem grawitacji; gdy kieszeń odsłoni dół karty, karta rusza
+     ~2400–3300   FLIP: karta płynnie przechodzi w pierwszy ekran strony; tło przenika w papier
+     3300         podmiana karty na prawdziwą stronę (identyczny obraz)                                     */
+  var T_END = 3300, anims = [], opened = false, frozen = false, endTimer, cues = [];
+  function run(node, frames, delay, dur, easing) {
+    var a = node.animate(frames, { delay: Math.round(delay), duration: Math.round(dur), easing: easing || 'linear', fill: 'both' });
+    anims.push(a); return a;
+  }
+  function cue(ms, fn) { cues.push({ ms: ms, fn: fn, id: setTimeout(fn, ms) }); }
+  function choreography() {
+    var D = G.D, vh = G.vh, c = G.card;
+    var FLAP = 'cubic-bezier(.45,.05,.55,.95)';          // symetryczna: 90° dokładnie w połowie
+    var GRAVITY = 'cubic-bezier(.11,0,.5,0)';            // ≈ t² (swobodny spadek)
+    // 1. nacisk
+    run($('sealIn'), [{ transform: 'scale(1)' }, { transform: 'scale(.96)' }], 0, 150, 'cubic-bezier(.3,0,.4,1)');
+    run($('sShadow'), [{ opacity: 1, transform: 'scale(1)' }, { opacity: .55, transform: 'scale(.97)', offset: .4 }, { opacity: 0, transform: 'scale(.97)' }], 0, 380, 'ease-out');
+    run($('openBtn'), [{ opacity: 1 }, { opacity: 0 }], 0, 220, 'ease-out');
+    // 2. pęknięcie: całość znika w 150 ms, pod nią leżą już dwie połówki — spadają z przyspieszeniem
+    run($('sWhole'), [{ opacity: 1 }, { opacity: 1, offset: .999 }, { opacity: 0 }], 0, 150);
+    var sTop = $('sWhole').getBoundingClientRect().top;        // połówki spadają poza dół ekranu (nie rozpływają się w powietrzu)
+    var fall = Math.round(Math.max(vh * 0.5, vh - sTop + 24));
+    [['sLeft', -1, -13, 0], ['sRight', 1, 11, 25]].forEach(function (h) {
+      var id = h[0], sgn = h[1], rot = h[2], lag = h[3], dx = sgn * D * 0.24;
+      run($(id), [{ opacity: 1 }, { opacity: 1, offset: .86 }, { opacity: 0 }], 150 + lag, 560 - lag);
+      run($(id), [
+        { transform: 'translate(0,0) rotate(0deg)', easing: 'cubic-bezier(.2,.7,.4,1)' },
+        { transform: 'translate(' + (sgn * 5) + 'px,1px) rotate(' + (rot * 0.2) + 'deg)', offset: .16, easing: 'cubic-bezier(.4,0,.85,.5)' },
+        { transform: 'translate(' + dx + 'px,' + fall + 'px) rotate(' + rot + 'deg)' }
+      ], 150 + lag, 560 - lag);
+    });
+    $('seal').querySelectorAll('.crumb').forEach(function (cr, i) {
+      var sx = [-1, 1, -0.6, 0.8][i], up = [14, 22, 10, 18][i], dx = sx * D * (0.18 + 0.06 * i);
+      run(cr, [{ opacity: 0 }, { opacity: 1, offset: .04 }, { opacity: 1, offset: .8 }, { opacity: 0 }], 160 + i * 18, 580);
+      run(cr, [
+        { transform: 'translate(0,0) rotate(0deg)', easing: 'cubic-bezier(.2,.7,.4,1)' },
+        { transform: 'translate(' + (dx * 0.35) + 'px,' + (-up) + 'px) rotate(' + (sx * 60) + 'deg)', offset: .25, easing: 'cubic-bezier(.5,0,.9,.5)' },
+        { transform: 'translate(' + dx + 'px,' + Math.round(fall * 0.9) + 'px) rotate(' + (sx * 220) + 'deg)' }
+      ], 160 + i * 18, 580);
+    });
+    // 3. klapka; napisy gasną; cień koronki odrywa się i gaśnie; cień podnoszonej klapki
+    run($('flap'), [{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(180deg)' }], 450, 900, FLAP);
+    run($('flapWrap'), [{ zIndex: 6 }, { zIndex: 6, offset: .5 }, { zIndex: 2, offset: .5 }, { zIndex: 2 }], 450, 900);
+    run($('flapFrontShade'), [{ opacity: 0 }, { opacity: .5 }], 450, 420, 'ease-in');
+    run($('flapBackShade'), [{ opacity: .6 }, { opacity: 0 }], 830, 520, 'ease-out');
+    run($('fromText'), [{ opacity: 1 }, { opacity: 0 }], 250, 500, 'ease-in-out');   // gaśnie, zanim przelecą nad nim połówki
+    run($('toText'), [{ opacity: 1 }, { opacity: 0 }], 450, 350, 'ease-in');
+    $('eFlapShadow').querySelectorAll('.lace-strip').forEach(function (s) {
+      run(s, [{ opacity: 1 }, { opacity: 0 }], 450, 420, 'ease-in');
+    });
+    run($('flapCast'), [
+      { opacity: 0, transform: 'translateY(0) scaleY(1)' },
+      { opacity: .5, transform: 'translateY(' + Math.round(G.A * 0.06) + 'px) scaleY(1.14)', offset: .4 },
+      { opacity: 0, transform: 'translateY(0) scaleY(.35)' }
+    ], 450, 700, 'ease-in-out');
+
+    // 4. kamera cofa się razem z unoszeniem klapki (400–1200): koperta maleje do k i zjeżdża w dół
+    var cam = G.cam, camA = 400, camB = 1200, CAM = 'cubic-bezier(.42,0,.25,1)', easeCam = bezier(.42, 0, .25, 1);   // kamera wyprzedza klapkę
+    function T(x, y, k) { return 'translate(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px) scale(' + k.toFixed(5) + ')'; }
+    function camAt(p) { var k = 1 + (cam.k - 1) * p; return { k: k, x: cam.px + (cam.cx - cam.px) * p, y: cam.py + (cam.cy - cam.py) * p }; }
+    // 5. karta wysuwa się; 6. koperta spada, a gdy odsłoni dół karty — FLIP karty do pierwszego ekranu
+    var slideA = 1350, slideB = G.phone ? 1950 : 2050, slideM = slideA + (slideB - slideA) * 0.72;
+    var dropA = slideB + 50, dropDur = 760, dropTotal = vh - cam.cy + 60;
+    var clear = Math.max(0, cam.k * (c.yOut + c.ch - G.ey) + 24);       // o ile koperta musi opaść, by odsłonić kartę
+    var tClear = dropDur * Math.sqrt(Math.min(1, clear / dropTotal));
+    var flipA = Math.round(dropA + tClear * 0.7), flipB = T_END;
+    // karta: ruch w kopercie złożony z ruchem kamery, próbkowany co 20 ms (bez skoków), potem FLIP do pierwszego ekranu
+    var easeUp = bezier(.25, .6, .3, 1), easeSettle = bezier(.45, 0, .55, 1);
+    function cardY(t) {
+      if (t <= slideA) return c.yIn;
+      if (t <= slideM) return c.yIn + (c.yOut - c.over - c.yIn) * easeUp((t - slideA) / (slideM - slideA));
+      if (t <= slideB) return c.yOut - c.over + c.over * easeSettle((t - slideM) / (slideB - slideM));
+      return c.yOut;
+    }
+    var cdur = flipB - camA, times = [], seen = {};
+    for (var t = camA; t < flipA; t += 20) times.push(t);
+    [slideA, slideM, slideB, camB, flipA].forEach(function (t) { times.push(Math.round(t)); });
+    times = times.filter(function (t) { t = Math.round(t); if (seen[t] || t > flipA) return false; return (seen[t] = true); }).sort(function (a, b) { return a - b; });
+    var kf = times.map(function (t) {
+      var m = camAt(easeCam(clamp((t - camA) / (camB - camA), 0, 1)));
+      return { transform: T(m.x + m.k * (c.x - cam.px), m.y + m.k * (cardY(t) - cam.py), m.k * c.s), offset: (t - camA) / cdur };
+    });
+    kf[kf.length - 1].easing = 'cubic-bezier(.42,0,.18,1)';
+    kf.push({ transform: T(c.hx, c.hy, 1) });
+    run(card, kf, camA, cdur);
+    run($('cardShadow'), [{ opacity: 1 }, { opacity: 0 }], flipB - 650, 600, 'ease-in');
+    run($('cardUnder'), [{ opacity: 0 }, { opacity: 1 }], flipB - 520, 470, 'ease-in-out');
+    // warstwy koperty: kamera (camA–camB), postój, spadek z grawitacją; gasną dopiero po odsłonięciu karty
+    var e1 = camAt(1), ex1 = e1.x + e1.k * (G.ex - cam.px) - G.ex, ey1 = e1.y - G.ey, span = dropA + dropDur - camA;
+    ['eShadow', 'eBack', 'flapWrap', 'eFront', 'eBottom', 'eFlapShadow', 'eText'].forEach(function (id) {
+      run($(id), [
+        { transform: T(0, 0, 1), easing: CAM },
+        { transform: T(ex1, ey1, e1.k), offset: (camB - camA) / span },
+        { transform: T(ex1, ey1, e1.k), offset: (dropA - camA) / span, easing: GRAVITY },
+        { transform: T(ex1, ey1 + dropTotal, e1.k) }
+      ], camA, span);
+      var fadeA = Math.max(tClear, dropDur * 0.6);
+      run($(id), [{ opacity: 1 }, { opacity: 0 }], dropA + fadeA, Math.max(80, dropDur - fadeA), 'ease-in');
+    });
+    // tło: z burgundu w papier pierwszego ekranu (także pas paska przewijania)
+    run($('stageLight'), [{ opacity: 0 }, { opacity: 1 }], flipA, 800, 'ease-in-out');
+    cue(flipA, function () { root.classList.add('lit'); });
+    G.timeline = { slideA: slideA, slideB: slideB, dropA: dropA, tClear: Math.round(tClear), flipA: flipA, flipB: flipB };
+  }
+
+  function open() {
+    if (opened) return; opened = true;
+    if (reduce) {
+      stage.classList.add('fade');
+      endTimer = setTimeout(finish, 520);
+      return;
+    }
+    layout();
+    stage.classList.add('anim');
+    choreography();
+    endTimer = setTimeout(function () { if (!frozen) finish(); }, T_END);
+  }
+  function finish() {
+    // karta leży dokładnie na pierwszym ekranie i wygląda tak samo — podmiana jest niewidoczna
+    document.body.classList.add('site-on');
+    root.classList.remove('locked');
+    stage.classList.add('is-gone');
+    stage.classList.remove('anim');
+    anims.forEach(function (a) { a.cancel(); }); anims = [];
+    cues.forEach(function (q) { clearTimeout(q.id); }); cues = [];
+    root.classList.add('lit');
+    site.removeAttribute('aria-hidden');
+    reveal();
+    $('names').focus({ preventScroll: true });
+  }
+  $('seal').addEventListener('click', open);
+  $('openBtn').addEventListener('click', open);
+  $('replay').addEventListener('click', function () {
+    opened = false; frozen = false; clearTimeout(endTimer);
+    anims.forEach(function (a) { a.cancel(); }); anims = [];
+    cues.forEach(function (q) { clearTimeout(q.id); }); cues = [];
+    window.scrollTo(0, 0);
+    root.classList.add('locked'); root.classList.remove('lit');
+    stage.classList.remove('is-gone', 'fade', 'anim');
+    document.body.classList.remove('site-on');
+    site.setAttribute('aria-hidden', 'true');
+    layout();
+    $('seal').focus({ preventScroll: true });
+  });
+
+  /* kafle RSVP (tylko wygląd) */
+  document.querySelectorAll('.tiles').forEach(function (group) {
+    group.addEventListener('click', function (ev) {
+      var b = ev.target.closest('.tile'); if (!b) return;
+      group.querySelectorAll('.tile').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    });
+  });
+
+  /* ramka koronkowa: maska z ząbkowanym brzegiem */
+  function laceRing() {
+    var ring = $('laceRing');
+    var w = ring.offsetWidth, h = ring.offsetHeight; if (!w) return;
+    var r = 7, inset = 24, d = '';
+    function side(x0, y0, x1, y1) {
+      var len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(len / (2 * r))), st = len / n;
+      var tx = (x1 - x0) / len, ty = (y1 - y0) / len, s = '';
+      for (var i = 1; i <= n; i++) s += ' A' + (st / 2).toFixed(2) + ' ' + (st / 2).toFixed(2) + ' 0 0 1 ' + (x0 + tx * st * i).toFixed(2) + ' ' + (y0 + ty * st * i).toFixed(2);
+      return s;
+    }
+    var m = r;
+    d = 'M' + m + ' ' + m + side(m, m, w - m, m) + side(w - m, m, w - m, h - m) + side(w - m, h - m, m, h - m) + side(m, h - m, m, m) + ' Z';
+    d += ' M' + inset + ' ' + inset + ' V' + (h - inset) + ' H' + (w - inset) + ' V' + inset + ' Z';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><path fill-rule="evenodd" fill="#000" d="' + d + '"/></svg>';
+    var url = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+    ring.style.webkitMaskImage = url; ring.style.maskImage = url;
+  }
+
+  /* pojawianie się sekcji */
+  var io;
+  function reveal() {
+    laceRing();
+    var items = document.querySelectorAll('.rv');
+    if (/[?&]static/.test(Q) || !('IntersectionObserver' in window)) {
+      items.forEach(function (x) { x.classList.add('in'); }); return;
+    }
+    if (io) io.disconnect();
+    io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    items.forEach(function (x) { io.observe(x); });
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(laceRing).observe($('laceRing'));
+  else window.addEventListener('resize', laceRing);
+
+  /* odliczanie do 18.08.2028, 15:00 czasu polskiego (CEST = UTC+2) */
+  var target = Date.UTC(2028, 7, 18, 13, 0, 0), cells = {};
+  document.querySelectorAll('#countdown b').forEach(function (b) { cells[b.dataset.u] = b; });
+  function pad(x) { return (x < 10 ? '0' : '') + x; }
+  function tick() {
+    var s = Math.floor(Math.max(0, target - Date.now()) / 1000);
+    cells.d.textContent = Math.floor(s / 86400);
+    cells.h.textContent = pad(Math.floor(s % 86400 / 3600));
+    cells.m.textContent = pad(Math.floor(s % 3600 / 60));
+    cells.s.textContent = pad(s % 60);
+  }
+  tick(); setInterval(tick, 1000);
+
+  /* parametry podglądu (tylko makieta):
+     ?demo=open — otwiera automatycznie; ?freeze=1200 — klatka 1200 ms (z &motion=full); ?demo=site — od razu strona;
+     ?demo=seal — pieczęć w zbliżeniu */
+  var fz = /[?&]freeze=(\d+)/.exec(Q);
+  if (/[?&]demo=seal/.test(Q)) { var sl = $('seal'); sl.style.transform = 'scale(2.6)'; sl.style.zIndex = 99; }
+  if (/[?&]demo=site/.test(Q)) { opened = true; finish(); }
+  else if (fz) {
+    window.addEventListener('load', function () {
+      var t = Number(fz[1]);
+      open(); frozen = true;
+      if (t >= T_END) { clearTimeout(endTimer); finish(); return; }
+      anims.forEach(function (a) { a.pause(); a.currentTime = t; });
+      cues.forEach(function (q) { clearTimeout(q.id); if (q.ms <= t) q.fn(); });
+    });
+  } else if (/[?&]demo=open/.test(Q)) { window.addEventListener('load', function () { setTimeout(open, 400); }); }
+  window.__mock = { G: function () { return G; }, anims: function () { return anims; } };
+})();
+</script>
+</body>
+</html>
